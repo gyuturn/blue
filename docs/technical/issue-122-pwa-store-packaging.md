@@ -21,3 +21,4 @@
 ## 이후 작업 (사용자 진행)
 1. PWABuilder → Package For Stores → Android (`com.blue.cheongyak`)
 2. Play Console 업로드 후, 앱 서명 키 SHA-256을 `public/.well-known/assetlinks.json`에 반영
+   - 업로드 키(PWABuilder 키) 지문만 들어가 있어 TWA가 주소창 있는 화면으로 열린 문제와 검증 절차는 [issue-156-twa-assetlinks-play-signing.md](./issue-156-twa-assetlinks-play-signing.md) 참고 (#156)
