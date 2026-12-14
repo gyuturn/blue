@@ -38,3 +38,66 @@ export function getFirstPriorityPaymentHint(count: number, region: string): stri
   }
   return '수도권 밖 공공분양 1순위는 6번 이상 내야 해요 (지역에 따라 12번까지 늘어날 수 있어요)';
 }
+
+// ── 민영주택 예치기준금액 (주택공급에 관한 규칙 별표 2, 만원) ─────────────
+// 지역은 단지 위치가 아니라 신청자 주민등록 주소지 기준
+
+export type DepositRegionGroup = 'seoulBusan' | 'metro' | 'other';
+
+const METRO_CITIES = ['대구광역시', '인천광역시', '광주광역시', '대전광역시', '울산광역시'];
+
+export function getDepositRegionGroup(region: string): DepositRegionGroup | null {
+  if (!region) return null;
+  if (region === '서울특별시' || region === '부산광역시') return 'seoulBusan';
+  if (METRO_CITIES.includes(region)) return 'metro';
+  return 'other';
+}
+
+export const DEPOSIT_AREA_LABELS = ['전용 85㎡ 이하', '전용 102㎡ 이하', '전용 135㎡ 이하', '모든 면적'] as const;
+
+export const DEPOSIT_TABLE: Record<DepositRegionGroup, readonly [number, number, number, number]> = {
+  seoulBusan: [300, 600, 1000, 1500],
+  metro: [250, 400, 700, 1000],
+  other: [200, 300, 400, 500],
+};
+
+export interface DepositCheckRow {
+  label: (typeof DEPOSIT_AREA_LABELS)[number];
+  required: number; // 만원
+  ok: boolean;
+  shortfall: number; // 만원, 충족 시 0
+}
+
+/** 면적 구간별 예치금 충족 여부. 지역 또는 잔액 미입력이면 null */
+export function checkDeposit(region: string, balance: number): DepositCheckRow[] | null {
+  const group = getDepositRegionGroup(region);
+  if (!group || !(balance > 0)) return null;
+  return DEPOSIT_TABLE[group].map((required, i) => ({
+    label: DEPOSIT_AREA_LABELS[i],
+    required,
+    ok: balance >= required,
+    shortfall: Math.max(0, required - balance),
+  }));
+}
+
+/** 공고 분석용 한 줄 요약. 판정 불가면 null */
+export function getDepositSummary(
+  region: string,
+  balance: number,
+): { tone: 'plus' | 'info' | 'minus'; text: string } | null {
+  const rows = checkDeposit(region, balance);
+  if (!rows) return null;
+  const okRows = rows.filter((r) => r.ok);
+  const money = `${balance.toLocaleString('ko-KR')}만 원`;
+  if (okRows.length === rows.length) {
+    return { tone: 'plus', text: `통장 잔액 ${money} — 모든 면적의 1순위 예치금을 채웠어요 (내 주소지 기준)` };
+  }
+  if (okRows.length > 0) {
+    const best = okRows[okRows.length - 1];
+    return { tone: 'info', text: `통장 잔액 ${money} — ${best.label}까지 1순위 예치금을 채웠어요 (내 주소지 기준)` };
+  }
+  return {
+    tone: 'minus',
+    text: `통장 잔액 ${money} — ${rows[0].label} 1순위 예치금(${rows[0].required.toLocaleString('ko-KR')}만 원)보다 ${rows[0].shortfall.toLocaleString('ko-KR')}만 원 부족해요`,
+  };
+}

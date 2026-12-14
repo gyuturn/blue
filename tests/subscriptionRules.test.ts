@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getFirstPriorityPaymentHint, isCapitalArea } from '../lib/subscriptionRules.ts';
+import {
+  checkDeposit,
+  getDepositRegionGroup,
+  getDepositSummary,
+  getFirstPriorityPaymentHint,
+  isCapitalArea,
+} from '../lib/subscriptionRules.ts';
 
 test('수도권 판정', () => {
   assert.equal(isCapitalArea('서울특별시'), true);
@@ -42,4 +48,49 @@ test('납입 횟수 안내: 지역 미입력은 세 기준 모두 안내', () =>
 test('납입 횟수 안내: 24회 이상은 지역과 무관하게 충족', () => {
   assert.match(getFirstPriorityPaymentHint(24, ''), /채웠어요/);
   assert.match(getFirstPriorityPaymentHint(100, '서울특별시'), /채웠어요/);
+});
+
+test('예치금 지역 그룹', () => {
+  assert.equal(getDepositRegionGroup('서울특별시'), 'seoulBusan');
+  assert.equal(getDepositRegionGroup('부산광역시'), 'seoulBusan');
+  assert.equal(getDepositRegionGroup('인천광역시'), 'metro');
+  assert.equal(getDepositRegionGroup('울산광역시'), 'metro');
+  assert.equal(getDepositRegionGroup('세종특별자치시'), 'other');
+  assert.equal(getDepositRegionGroup('경기도'), 'other');
+  assert.equal(getDepositRegionGroup(''), null);
+});
+
+test('예치금 판정: 미입력이면 null', () => {
+  assert.equal(checkDeposit('', 1000), null);
+  assert.equal(checkDeposit('서울특별시', 0), null);
+  assert.equal(getDepositSummary('서울특별시', 0), null);
+});
+
+test('예치금 판정: 서울 경계값', () => {
+  const rows = checkDeposit('서울특별시', 300)!;
+  assert.deepEqual(rows.map((r) => r.required), [300, 600, 1000, 1500]);
+  assert.equal(rows[0].ok, true);
+  assert.equal(rows[0].shortfall, 0);
+  assert.equal(rows[1].ok, false);
+  assert.equal(rows[1].shortfall, 300);
+
+  const short = checkDeposit('서울특별시', 299)!;
+  assert.equal(short[0].ok, false);
+  assert.equal(short[0].shortfall, 1);
+});
+
+test('예치금 판정: 지역별 기준표', () => {
+  assert.deepEqual(checkDeposit('대전광역시', 1)!.map((r) => r.required), [250, 400, 700, 1000]);
+  assert.deepEqual(checkDeposit('경기도', 1)!.map((r) => r.required), [200, 300, 400, 500]);
+  assert.ok(checkDeposit('경기도', 500)!.every((r) => r.ok));
+});
+
+test('예치금 요약 문구', () => {
+  assert.equal(getDepositSummary('서울특별시', 1500)!.tone, 'plus');
+  const mid = getDepositSummary('서울특별시', 700)!;
+  assert.equal(mid.tone, 'info');
+  assert.match(mid.text, /102㎡ 이하까지/);
+  const low = getDepositSummary('서울특별시', 100)!;
+  assert.equal(low.tone, 'minus');
+  assert.match(low.text, /200만 원 부족/);
 });
