@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import type { SessionUser } from '@/types/auth';
+import { clearAccountDeviceData } from '@/lib/deviceStorage';
 
 interface Props {
   user: SessionUser;
@@ -24,6 +25,10 @@ export default function UserProfileDropdown({ user }: Props) {
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
+    // 공용 기기에 계산 중 입력값이 남지 않게 한다 (#175)
+    try {
+      clearAccountDeviceData();
+    } catch {}
     window.location.reload();
   };
 

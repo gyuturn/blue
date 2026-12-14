@@ -8,8 +8,6 @@ import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 import { Tooltip } from '@/components/ui/Tooltip';
-import { readLocalStorage } from '@/hooks/useLocalStorage';
-import { LAST_SCORE_KEY, parseSavedScore, toStoredScoreData } from '@/lib/scoreStorage';
 
 export default function AnnouncementDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -29,10 +27,10 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
   const scoreData = useMemo((): StoredScoreData | null => {
     try {
       const stored = sessionStorage.getItem('scoreData');
+      // 로그인 사용자가 공고 목록에서 불러온 점수만 쓴다 (#175: 비로그인 기기 저장 없음)
       if (stored) return JSON.parse(stored) as StoredScoreData;
     } catch {}
-    const saved = parseSavedScore(readLocalStorage(LAST_SCORE_KEY));
-    return saved ? toStoredScoreData(saved.input, saved.savedAt) : null;
+    return null;
   }, []);
 
   useEffect(() => {

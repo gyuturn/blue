@@ -1,8 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
-import DeviceScoreRedirect from '@/components/home/DeviceScoreRedirect';
-import LastScoreCard from '@/components/home/LastScoreCard';
 import { getSession } from '@/lib/auth/session';
 import { db, describeDbError } from '@/lib/db';
 import { subscriptionScores } from '@/lib/db/schema';
@@ -11,9 +9,7 @@ import { ANNOUNCEMENTS_HOME, shouldShowAnnouncementsAsHome } from '@/lib/home';
 import { eq, desc } from 'drizzle-orm';
 import type { EligibilityInput } from '@/types';
 
-type ServerRecordResult =
-  | { ok: true; record: { input: EligibilityInput; savedAt: number } | null }
-  | { ok: false };
+type ServerRecordResult = { ok: true; record: EligibilityInput | null } | { ok: false };
 
 async function getLatestServerRecord(userId: string): Promise<ServerRecordResult> {
   try {
@@ -24,9 +20,9 @@ async function getLatestServerRecord(userId: string): Promise<ServerRecordResult
       .orderBy(desc(subscriptionScores.createdAt))
       .limit(1);
     if (!latest || !isEligibilityInput(latest.inputSnapshot)) return { ok: true, record: null };
-    return { ok: true, record: { input: latest.inputSnapshot, savedAt: new Date(latest.createdAt).getTime() } };
+    return { ok: true, record: latest.inputSnapshot };
   } catch (err) {
-    // 조회 실패를 "기록 없음"으로 취급하면 저장 제안이 떠서 실패가 뻔한 버튼을 누르게 된다
+    // 조회 실패는 점수 유무를 모르므로 기존 메인을 보여준다
     console.error('[db] home latest score failed:', describeDbError(err));
     return { ok: false };
   }
@@ -52,15 +48,7 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen bg-white">
-      {/* 이 기기에 저장된 점수가 있어도 메인은 공고목록이다 (#117) */}
-      <DeviceScoreRedirect />
       <div className="max-w-md mx-auto px-5 pt-8">
-        <LastScoreCard
-          isLoggedIn={!!session}
-          serverRecord={server?.ok ? server.record : null}
-          serverAvailable={server?.ok ?? false}
-        />
-
         <section className="pt-4 pb-10">
           <p className="text-sm font-semibold text-blue-600">청약 가점 계산기</p>
           <h1 className="mt-2 text-[30px] font-bold leading-tight text-gray-900">
@@ -123,13 +111,25 @@ export default async function HomePage() {
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-100 bg-white pt-3">
         <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <Link
-            href="/calculator"
-            className="block w-full rounded-2xl bg-blue-600 py-4 text-center text-base font-semibold text-white transition-all hover:bg-blue-700 active:scale-[0.99]"
-          >
-            내 점수 알아보기
-          </Link>
-          <p className="mt-2 text-center text-xs text-gray-400">로그인 없이 바로 시작해요</p>
+          {session ? (
+            <Link
+              href="/calculator"
+              className="block w-full rounded-2xl bg-blue-600 py-4 text-center text-base font-semibold text-white transition-all hover:bg-blue-700 active:scale-[0.99]"
+            >
+              내 점수 알아보기
+            </Link>
+          ) : (
+            // 비로그인은 공고 조회만 가능하다 (#175) — API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다
+            <a
+              href="/api/auth/kakao"
+              className="block w-full rounded-2xl bg-[#FEE500] py-4 text-center text-base font-semibold text-gray-900 transition-all hover:brightness-95 active:scale-[0.99]"
+            >
+              카카오로 로그인하고 점수 알아보기
+            </a>
+          )}
+          <p className="mt-2 text-center text-xs text-gray-400">
+            {session ? '질문에 답하면 내 계정에 저장돼요' : '공고는 로그인 없이 볼 수 있어요'}
+          </p>
         </div>
       </div>
     </main>

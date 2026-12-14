@@ -2,27 +2,19 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CALC_DRAFT_KEY, LAST_SCORE_KEY, SYNC_DISMISSED_KEY } from '@/lib/scoreStorage';
-import { LEGACY_REGION_KEY } from '@/lib/regions';
-
-// 이 기기에 남은 개인 데이터 — 탈퇴 성공 후 함께 지운다
-const DEVICE_KEYS = [LAST_SCORE_KEY, CALC_DRAFT_KEY, SYNC_DISMISSED_KEY, 'blue_favorites', LEGACY_REGION_KEY];
-
-// 결과 화면이 탭 단위로 남기는 점수·입력값 (같은 탭에서 이동하므로 직접 지운다)
-const SESSION_KEYS = ['scoreData'];
+import { clearAccountDeviceData } from '@/lib/deviceStorage';
 
 const DELETED_ITEMS = [
   '저장된 청약 가점 계산 기록',
   '즐겨찾기한 공고',
   '이 기기의 이용약관·개인정보 처리방침 동의 기록 (다시 로그인하면 새로 동의받아요)',
   '카카오 계정 연결 (다시 쓰려면 새로 가입해요)',
-  '이 기기에 저장된 점수·입력 기록',
+  '이 기기에 남은 계산 중 입력 기록',
 ];
 
 function clearDeviceData() {
   try {
-    for (const key of DEVICE_KEYS) window.localStorage.removeItem(key);
-    for (const key of SESSION_KEYS) window.sessionStorage.removeItem(key);
+    clearAccountDeviceData();
   } catch {
     // 저장소 접근이 막힌 환경 — 서버 쪽 삭제는 이미 끝났으므로 무시한다
   }

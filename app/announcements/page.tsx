@@ -16,11 +16,9 @@ import { TERM_MAP } from '@/lib/terms';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { getMapSearchUrl } from '@/lib/maps';
 import { KAKAO_JS_KEY } from '@/lib/kakaoMaps';
-import { readLocalStorage, useLocalStorageItem } from '@/hooks/useLocalStorage';
-import { hasDeviceScore } from '@/lib/home';
-import { ALL_REGION, INITIAL_REGION, LEGACY_REGION_KEY, REGION_OPTIONS, getRegionQuery } from '@/lib/regions';
+import { ALL_REGION, INITIAL_REGION, REGION_OPTIONS, getRegionQuery } from '@/lib/regions';
 import { LocationDeniedError, fetchUserRegion, getLocationPermission, getUserPosition, type UserPosition } from '@/lib/userLocation';
-import { LAST_SCORE_KEY, isEligibilityInput, parseSavedScore, toStoredScoreData } from '@/lib/scoreStorage';
+import { isEligibilityInput, toStoredScoreData } from '@/lib/scoreStorage';
 import { parseUnitArea, type MarketEstimate } from '@/lib/marketPrice';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 
@@ -81,20 +79,13 @@ export default function AnnouncementsPage() {
   const [sessionUser, setSessionUser] = useState<SessionUser | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'map'>('all');
   const [scoreFromDB, setScoreFromDB] = useState(false);
-  const [lastScoreRaw] = useLocalStorageItem(LAST_SCORE_KEY);
   // 점수가 저장된 사용자에게는 메인(/)이 곧 이 화면이라 "홈으로"가 제자리로 돌아온다 (#111, #117)
-  const showHomeButton = !scoreData && !hasDeviceScore(lastScoreRaw);
-
-  useEffect(() => {
-    try {
-      localStorage.removeItem(LEGACY_REGION_KEY);
-    } catch {
-      // 저장소 접근이 막힌 환경은 무시
-    }
-  }, []);
+  const showHomeButton = !scoreData;
 
   const authReady = sessionUser !== undefined;
-  const { favoriteIds, toggle: toggleFavorite } = useFavorites(authReady ? !!sessionUser : null);
+  // 비로그인은 공고 조회만 — 즐겨찾기 UI를 숨긴다 (#175)
+  const isLoggedIn = !!sessionUser;
+  const { favoriteIds, toggle: toggleFavorite } = useFavorites(authReady ? isLoggedIn : null);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -103,9 +94,19 @@ export default function AnnouncementsPage() {
       .catch(() => setSessionUser(null));
   }, []);
 
+  // 점수는 로그인 사용자만 — 이 탭에서 방금 계산한 점수(sessionStorage)를 먼저, 없으면 계정의 최근 기록 (#175)
   useEffect(() => {
+    if (sessionUser === undefined) return;
+    if (sessionUser === null) {
+      // 세션이 만료돼 비로그인이 된 탭에 이전 점수가 남아 상세 화면에 보이지 않게 한다
+      try {
+        sessionStorage.removeItem('scoreData');
+      } catch {}
+      setAuthChecked(true);
+      return;
+    }
+    let cancelled = false;
     const loadScore = async () => {
-      // 1) sessionStorage 우선
       try {
         const raw = sessionStorage.getItem('scoreData');
         if (raw) {
@@ -115,40 +116,34 @@ export default function AnnouncementsPage() {
         }
       } catch {}
 
-      // 2) 이 기기 기록과 (로그인 시) 계정 기록 중 더 최근 것
-      const saved = parseSavedScore(readLocalStorage(LAST_SCORE_KEY));
       let fromAccount: StoredScoreData | null = null;
       try {
-        const meRes = await fetch('/api/auth/me');
-        if (meRes.ok) {
-          const latestRes = await fetch('/api/scores/latest');
-          if (latestRes.status === 200) {
-            const latest = await latestRes.json();
-            if (isEligibilityInput(latest.inputSnapshot)) {
-              fromAccount = toStoredScoreData(latest.inputSnapshot, new Date(latest.createdAt).getTime());
-            }
+        const latestRes = await fetch('/api/scores/latest');
+        if (latestRes.status === 200) {
+          const latest = await latestRes.json();
+          if (isEligibilityInput(latest.inputSnapshot)) {
+            fromAccount = toStoredScoreData(latest.inputSnapshot, new Date(latest.createdAt).getTime());
           }
         }
       } catch {}
+      if (cancelled) return;
 
-      const fromDevice = saved ? toStoredScoreData(saved.input, saved.savedAt) : null;
-      const chosen =
-        fromDevice && (!fromAccount || fromDevice.savedAt >= fromAccount.savedAt) ? fromDevice : fromAccount;
-
-      if (chosen) {
+      if (fromAccount) {
         try {
-          sessionStorage.setItem('scoreData', JSON.stringify(chosen));
+          sessionStorage.setItem('scoreData', JSON.stringify(fromAccount));
         } catch {}
-        setScoreData(chosen);
-        setScoreFromDB(chosen === fromAccount);
+        setScoreData(fromAccount);
+        setScoreFromDB(true);
       }
-
-      // 3) 모두 없으면 점수 없이 공고 표시
+      // 점수가 없으면 점수 없이 공고 표시
       setAuthChecked(true);
     };
 
     loadScore();
-  }, [router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionUser]);
 
   useEffect(() => {
     // 위치로 지역이 바로 바뀌므로, 늦게 도착한 이전 지역 응답이 새 결과를 덮어쓰지 않게 한다
@@ -319,8 +314,22 @@ export default function AnnouncementsPage() {
           </div>
         )}
 
-        {/* 가점 유도 배너 (점수 없을 때) */}
-        {!scoreData && (
+        {/* 로그인 유도 배너 (비로그인) — 비로그인은 공고 조회만 가능 (#175) */}
+        {!isLoggedIn && (
+          <div className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4">
+            <span className="text-sm text-blue-700">로그인하면 내 가점으로 맞춤 공고를 볼 수 있어요</span>
+            {/* API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다 */}
+            <a
+              href="/api/auth/kakao"
+              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+            >
+              로그인
+            </a>
+          </div>
+        )}
+
+        {/* 가점 유도 배너 (로그인했지만 점수 없을 때) */}
+        {isLoggedIn && !scoreData && (
           <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4">
             <div className="flex items-center gap-2">
               <span className="text-blue-500">📊</span>
@@ -363,12 +372,14 @@ export default function AnnouncementsPage() {
           >
             전체 공고
           </button>
+          {isLoggedIn && (
           <button
             onClick={() => { regionTouchedRef.current = true; setActiveTab('favorites'); }}
             className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1 ${activeTab === 'favorites' ? 'bg-red-500 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}
           >
             <span>♥</span> 즐겨찾기 {favoriteIds.length > 0 && <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'favorites' ? 'bg-white/20' : 'bg-red-100 text-red-500'}`}>{favoriteIds.length}</span>}
           </button>
+          )}
           {MAP_ENABLED && (
             <button
               onClick={() => { regionTouchedRef.current = true; setActiveTab('map'); }}
@@ -550,7 +561,7 @@ export default function AnnouncementsPage() {
                 scoreData={scoreData}
                 onSelect={setSelectedAnnouncement}
                 isFavorite={favoriteIds.includes(item.id)}
-                onToggleFavorite={toggleFavorite}
+                onToggleFavorite={isLoggedIn ? toggleFavorite : undefined}
               />
             ))}
           </div>
@@ -573,7 +584,7 @@ export default function AnnouncementsPage() {
             announcement={selectedAnnouncement}
             scoreData={scoreData}
             isFavorite={favoriteIds.includes(selectedAnnouncement.id)}
-            onToggleFavorite={toggleFavorite}
+            onToggleFavorite={isLoggedIn ? toggleFavorite : undefined}
           />
         </BottomSheet>
       )}
@@ -622,7 +633,8 @@ function AnnouncementCard({
   scoreData: StoredScoreData | null;
   onSelect: (a: Announcement) => void;
   isFavorite: boolean;
-  onToggleFavorite: (a: Announcement) => void;
+  // 없으면(비로그인) 하트 버튼을 숨긴다
+  onToggleFavorite?: (a: Announcement) => void;
 }) {
   const dday = getDday(announcement.subscriptionStartDate, announcement.subscriptionEndDate);
   const ddayBadge = getDdayBadgeStyle(dday);
@@ -648,7 +660,9 @@ function AnnouncementCard({
                 {ddayBadge.label}
               </span>
             )}
-            <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} />
+            {onToggleFavorite && (
+              <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} />
+            )}
           </div>
         </div>
 
@@ -775,7 +789,8 @@ function AnnouncementDetail({
   announcement: Announcement;
   scoreData: StoredScoreData | null;
   isFavorite: boolean;
-  onToggleFavorite: (a: Announcement) => void;
+  // 없으면(비로그인) 하트 버튼을 숨긴다
+  onToggleFavorite?: (a: Announcement) => void;
 }) {
   const [detail, setDetail] = useState<AnnouncementDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -814,7 +829,9 @@ function AnnouncementDetail({
               {ddayBadge.label}
             </span>
           )}
-          <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} size="md" />
+          {onToggleFavorite && (
+            <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} size="md" />
+          )}
         </div>
       </div>
       <p className="text-sm text-gray-500 mb-4">{announcement.builder} · {announcement.region}</p>

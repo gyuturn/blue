@@ -11,12 +11,9 @@ import { TERM_MAP } from '@/lib/terms';
 import { useLocalStorageItem } from '@/hooks/useLocalStorage';
 import {
   CALC_DRAFT_KEY,
-  LAST_SCORE_KEY,
   isEligibilityInput,
-  parseSavedScore,
   refreshInput,
   scorePostBody,
-  serializeSavedScore,
 } from '@/lib/scoreStorage';
 import { saveScoreToAccount } from '@/lib/scoreSync';
 import { checkDeposit } from '@/lib/subscriptionRules';
@@ -30,7 +27,6 @@ function ResultContent() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'expired' | 'failed'>('idle');
   // "다시 시도"를 누를 때마다 올려 저장 effect를 다시 실행한다
   const [saveAttempt, setSaveAttempt] = useState(0);
-  const [lastScoreRaw, setLastScoreRaw] = useLocalStorageItem(LAST_SCORE_KEY);
   const [, setDraftRaw] = useLocalStorageItem(CALC_DRAFT_KEY);
   // 홈의 "결과 다시 보기"로 들어온 경우 새 계산이 아니므로 다시 저장하지 않는다
   const fromSaved = searchParams.get('from') === 'saved';
@@ -77,14 +73,12 @@ function ResultContent() {
 
   useEffect(() => {
     if (!data || fromSaved || !data.storable) return;
+    // 계산을 끝냈으므로 작성 중 임시저장은 지운다 — 점수는 계정에만 저장한다 (#175)
     setDraftRaw(null);
-    setLastScoreRaw(serializeSavedScore(data.input, Date.now()));
-  }, [data, fromSaved, setLastScoreRaw, setDraftRaw]);
+  }, [data, fromSaved, setDraftRaw]);
 
-  const savedOnDevice = useMemo(() => {
-    const saved = parseSavedScore(lastScoreRaw);
-    return !!data && !!saved && JSON.stringify(saved.input) === JSON.stringify(data.input);
-  }, [data, lastScoreRaw]);
+  // 화면에 들어온 뒤 로그인이 만료됐으면 저장하지 못했다고 알려 다시 로그인하게 한다
+  const sessionExpired = sessionUser === null && !!data && !fromSaved && data.storable;
 
   useEffect(() => {
     if (!data || fromSaved || !data.storable || sessionUser === undefined || sessionUser === null) return;
@@ -111,9 +105,16 @@ function ResultContent() {
   return (
     <ResultView
       data={data}
-      showDeviceSaved={sessionUser === null && savedOnDevice}
       showAccountSaved={!!sessionUser && saveStatus === 'saved'}
-      saveError={!sessionUser ? null : saveStatus === 'expired' || saveStatus === 'failed' ? saveStatus : null}
+      saveError={
+        sessionExpired
+          ? 'expired'
+          : !sessionUser
+            ? null
+            : saveStatus === 'expired' || saveStatus === 'failed'
+              ? saveStatus
+              : null
+      }
       retrying={!!sessionUser && saveStatus === 'saving' && saveAttempt > 0}
       onRetrySave={() => {
         setSaveStatus('saving');
@@ -169,7 +170,6 @@ function marriageDescription(input: EligibilityInput, eligible: boolean): string
 
 function ResultView({
   data,
-  showDeviceSaved,
   showAccountSaved,
   saveError,
   retrying,
@@ -178,7 +178,6 @@ function ResultView({
   onAnnouncements,
 }: {
   data: { input: EligibilityInput; scoreResult: ScoreResult; specialSupply: SpecialSupplyEligibility };
-  showDeviceSaved: boolean;
   showAccountSaved: boolean;
   saveError: 'expired' | 'failed' | null;
   retrying: boolean;
@@ -275,20 +274,6 @@ function ResultView({
           <p className="mt-3 text-[15px] leading-relaxed text-gray-600">{scoreResult.positioning}</p>
         </section>
 
-        {showDeviceSaved && (
-          <div className="mb-6 flex items-center gap-2 rounded-2xl bg-gray-50 px-4 py-3">
-            <svg className="w-4 h-4 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
-            <span className="text-sm text-gray-700">이 기기에 저장했어요</span>
-            <a
-              href="/api/auth/kakao"
-              className="ml-auto whitespace-nowrap text-xs text-gray-500 hover:text-blue-600 hover:underline"
-            >
-              다른 기기에서도 보기
-            </a>
-          </div>
-        )}
         {showAccountSaved && (
           <div className="mb-6 flex items-center gap-2 rounded-2xl bg-gray-50 px-4 py-3">
             <svg className="w-4 h-4 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -301,8 +286,8 @@ function ResultView({
           <div className="mb-6 flex items-center gap-3 rounded-2xl bg-gray-50 px-4 py-3">
             <span className="text-sm text-gray-700">
               {saveError === 'expired'
-                ? '로그인이 만료돼 계정에 저장하지 못했어요. 이 기기에는 저장돼 있어요.'
-                : '계정에 저장하지 못했어요. 이 기기에는 저장돼 있어요.'}
+                ? '로그인이 만료돼 계정에 저장하지 못했어요.'
+                : '계정에 저장하지 못했어요.'}
             </span>
             {saveError === 'expired' ? (
               <a

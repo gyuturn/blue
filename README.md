@@ -58,7 +58,7 @@ flowchart TB
 
     subgraph client["사용자 기기"]
         spa["<b>브라우저 / PWA</b><br/>React 19 Client Components<br/>Tailwind v4 · Kakao Maps JS"]
-        ls[("localStorage<br/>게스트 가점 · 입력값 · 즐겨찾기")]
+        ls[("localStorage<br/>계산 중 입력값(로그인 사용자)")]
         ck[("httpOnly Cookies<br/>세션 · 카카오 토큰 · 약관 동의")]
         sw["Service Worker<br/>(설치 요건용, 캐시 없음)"]
     end
@@ -165,8 +165,8 @@ flowchart TB
 | 관점 | 결정 | 근거 / 위치 |
 |---|---|---|
 | 배포 형태 | 모놀리식 Next.js 1개 → Vercel | `.github/workflows/cd.yml` |
-| 가점 계산 위치 | **클라이언트** (서버 왕복 없음, 게스트도 사용) | `lib/calculator.ts` |
-| 게스트 데이터 | localStorage, 로그인 시 계정에 동기화 | `lib/scoreStorage.ts`, `lib/scoreSync.ts` |
+| 가점 계산 위치 | **클라이언트** (서버 왕복 없음, 로그인 사용자만) | `lib/calculator.ts` |
+| 비로그인 범위 | 공고 조회만 — 계산기·결과는 로그인 게이트, 기기 저장 없음 (#175) | `app/calculator/layout.tsx`, `app/result/layout.tsx` |
 | 인증 | 카카오 OAuth → httpOnly 쿠키, Middleware가 만료 5분 전 갱신 | `lib/auth/*`, `middleware.ts` |
 | 영속 데이터 | 가점 이력 · 즐겨찾기 **2개 테이블만** | `lib/db/schema.ts` |
 | 공고 데이터 | DB에 저장하지 않음 — 외부 API를 캐시해서 사용 | `lib/announcements.ts` |
@@ -184,7 +184,7 @@ flowchart TB
 |---|---|---|
 | Supabase `subscription_scores` | 로그인 사용자의 가점 결과 이력 | `lib/db/schema.ts` |
 | Supabase `favorites` | 로그인 사용자의 즐겨찾기 공고 (user_id + house_manage_no 유니크) | `lib/db/schema.ts` |
-| localStorage | 게스트 가점 · 입력값 · 게스트 즐겨찾기 | `hooks/useLocalStorage.ts` |
+| localStorage | 계산기 작성 중 임시저장(로그인 사용자, 로그아웃·탈퇴 시 삭제) | `hooks/useLocalStorage.ts`, `lib/deviceStorage.ts` |
 | sessionStorage | 목록 → 상세 페이지로 넘기는 `selectedAnnouncement` · `scoreData` | `app/announcements/**` |
 | httpOnly Cookie | `blue_session` · `blue_access_token` · `blue_refresh_token` · `blue_token_expires_at` · `blue_terms_agreed` | `lib/auth/session.ts` |
 
