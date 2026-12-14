@@ -98,6 +98,10 @@ export default function AnnouncementsPage() {
   useEffect(() => {
     if (sessionUser === undefined) return;
     if (sessionUser === null) {
+      // 세션이 만료돼 비로그인이 된 탭에 이전 점수가 남아 상세 화면에 보이지 않게 한다
+      try {
+        sessionStorage.removeItem('scoreData');
+      } catch {}
       setAuthChecked(true);
       return;
     }
