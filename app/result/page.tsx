@@ -19,6 +19,7 @@ import {
   serializeSavedScore,
 } from '@/lib/scoreStorage';
 import { saveScoreToAccount } from '@/lib/scoreSync';
+import { checkDeposit } from '@/lib/subscriptionRules';
 import type { EligibilityInput, ScoreResult, SpecialSupplyEligibility, StoredScoreData } from '@/types';
 import type { SessionUser } from '@/types/auth';
 
@@ -347,6 +348,8 @@ function ResultView({
           </ul>
         </section>
 
+        <DepositSection region={input.region} balance={input.subscriptionBalance} />
+
         <section className="border-t border-gray-100 py-8">
           <h2 className="text-lg font-bold text-gray-900">특별공급도 확인해 보세요</h2>
           <p className="mt-1 text-sm text-gray-500">
@@ -395,6 +398,53 @@ function ResultView({
         </div>
       </div>
     </main>
+  );
+}
+
+function DepositSection({ region, balance }: { region: string; balance: number }) {
+  const rows = checkDeposit(region, balance);
+  return (
+    <section className="border-t border-gray-100 py-8">
+      <h2 className="text-lg font-bold text-gray-900">민간 아파트 1순위 예치금</h2>
+      <p className="mt-1 text-sm text-gray-500">
+        점수와는 별개예요. 민간 아파트 1순위가 되려면 통장에 이 금액 이상이 있어야 해요. 아파트 위치가 아니라 내
+        주소지 기준이에요.
+      </p>
+      {rows ? (
+        <>
+          <ul className="mt-5 space-y-2">
+            {rows.map((row) => (
+              <li
+                key={row.label}
+                className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 ${
+                  row.ok ? 'bg-blue-50' : 'bg-gray-50'
+                }`}
+              >
+                <div>
+                  <p className={`text-[15px] font-semibold ${row.ok ? 'text-gray-900' : 'text-gray-600'}`}>{row.label}</p>
+                  <p className="mt-0.5 text-xs text-gray-500">{row.required.toLocaleString('ko-KR')}만 원 이상</p>
+                </div>
+                <span
+                  className={`flex-shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    row.ok ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'
+                  }`}
+                >
+                  {row.ok ? '채웠어요' : `${row.shortfall.toLocaleString('ko-KR')}만 원 부족`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-gray-400">
+            내 통장 {balance.toLocaleString('ko-KR')}만 원 기준 · 가입기간 등 다른 1순위 조건과 정확한 기준은 공고문과
+            청약홈에서 확인하세요.
+          </p>
+        </>
+      ) : (
+        <p className="mt-5 rounded-2xl bg-gray-50 px-4 py-4 text-sm text-gray-600">
+          {!region && !(balance > 0) ? '사는 곳과 통장에 모인 돈을' : !region ? '사는 곳을' : '통장에 모인 돈을'} 입력하면 면적별로 1순위가 되는지 알려드려요.
+        </p>
+      )}
+    </section>
   );
 }
 

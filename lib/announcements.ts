@@ -1,3 +1,4 @@
+import { getDepositSummary } from './subscriptionRules.ts';
 import type {
   Announcement,
   EligibilityInput,
@@ -449,6 +450,12 @@ export function getCompetitionAnalysis(
       reasons.push({ tone: 'minus', text: '분양가상한제 적용 — 시세보다 저렴해 신청자가 몰리는 편이에요' });
     }
   }
+
+  // 민영주택 1순위 예치금 (내 주소지·잔액 기준, 미입력이면 생략)
+  // 부족하면 1순위 자체가 어려우므로 목록 카드(이유 2개)에서도 보이게 맨 앞에, 충족이면 규제 이유 뒤에 둔다
+  const deposit = getDepositSummary(input.region, input.subscriptionBalance);
+  if (deposit?.tone === 'minus') reasons.unshift(deposit);
+  else if (deposit) reasons.push(deposit);
 
   if (!generalEligible) return buildAnalysis('fair', [...reasons, ...specialReasons]);
   if (matchedSpecial.length > 0 && d >= 3) d = 2;
