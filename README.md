@@ -18,7 +18,7 @@
 ## 아키텍처
 
 C4 모델 순서(Context → Container → Component)로 점점 확대해서 봅니다.
-상세 표·요청 흐름·캐시 정책은 **[docs/architecture/c4-architecture.md](docs/architecture/c4-architecture.md)** 에 있습니다.
+상세 표·캐시 정책은 **[docs/architecture/c4-architecture.md](docs/architecture/c4-architecture.md)** 에 있습니다.
 
 ### C4 Level 1 — System Context
 
