@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   checkDeposit,
+  estimateRecognizedTotal,
   getDepositRegionGroup,
   getDepositSummary,
   getFirstPriorityPaymentHint,
@@ -93,4 +94,24 @@ test('예치금 요약 문구', () => {
   const low = getDepositSummary('서울특별시', 100)!;
   assert.equal(low.tone, 'minus');
   assert.match(low.text, /200만 원 부족/);
+});
+
+test('인정 저축 총액: 미입력이면 null', () => {
+  const now = new Date(2026, 11, 14);
+  assert.equal(estimateRecognizedTotal(undefined, 10, now), null);
+  assert.equal(estimateRecognizedTotal(0, 10, now), null);
+  assert.equal(estimateRecognizedTotal(10, 0, now), null);
+});
+
+test('인정 저축 총액: 2024년 11월 이후는 25만, 그 전은 10만까지', () => {
+  const now = new Date(2026, 11, 14); // 2026-12 → 2024-11부터 26개월
+  assert.equal(estimateRecognizedTotal(25, 26, now), 26 * 25);
+  assert.equal(estimateRecognizedTotal(50, 26, now), 26 * 25); // 한도 초과분 불인정
+  assert.equal(estimateRecognizedTotal(25, 36, now), 26 * 25 + 10 * 10); // 개정 전 10회는 10만까지
+  assert.equal(estimateRecognizedTotal(5, 36, now), 36 * 5);
+});
+
+test('인정 저축 총액: 개정 당월(2024-11) 경계', () => {
+  assert.equal(estimateRecognizedTotal(25, 3, new Date(2024, 10, 1)), 25 + 2 * 10);
+  assert.equal(estimateRecognizedTotal(25, 2, new Date(2024, 9, 31)), 2 * 10);
 });

@@ -1,4 +1,4 @@
-import { getDepositSummary } from './subscriptionRules.ts';
+import { estimateRecognizedTotal, getDepositSummary } from './subscriptionRules.ts';
 import type {
   Announcement,
   EligibilityInput,
@@ -404,7 +404,10 @@ export function getCompetitionAnalysis(
 
   // 2) 국민주택(공공분양): 가점이 아니라 납입 횟수·저축 총액 순차제
   if (announcement.supplyKind === '국민') {
-    reasons.push({ tone: 'info', text: '공공분양 일반공급은 가점이 아니라 청약통장 납입 횟수·저축 총액 순으로 뽑아요' });
+    reasons.push({
+      tone: 'info',
+      text: '공공분양 일반공급은 가점이 아니라 전용 40㎡ 초과는 저축 총액, 40㎡ 이하는 납입 횟수가 많은 순으로 뽑아요',
+    });
     const count = input.subscriptionPaymentCount;
     if (!generalEligible) return buildAnalysis('fair', [...reasons, ...specialReasons]);
     let d: number;
@@ -417,6 +420,14 @@ export function getCompetitionAnalysis(
     } else {
       d = 3;
       reasons.push({ tone: 'minus', text: `내 납입 횟수 ${count}회 — 납입 횟수가 적으면 순차제에서 불리해요` });
+    }
+    // 저축 총액 추정 (한 달 납입액을 입력한 경우만, 등급에는 반영하지 않음)
+    const total = estimateRecognizedTotal(input.monthlyPayment, count);
+    if (total !== null) {
+      reasons.push({
+        tone: 'info',
+        text: `인정 저축 총액 약 ${total.toLocaleString('ko-KR')}만 원 (최근 매달 냈다고 가정한 추정, 2024년 11월부터 한 달 25만 원·그 전 10만 원까지 인정) — 40㎡ 초과 단지는 이 금액 순이에요`,
+      });
     }
     if (matchedSpecial.length > 0 && d === 3) d = 2;
     return buildAnalysis(levelFromDifficulty(d), [...reasons, ...specialReasons]);

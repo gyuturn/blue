@@ -224,6 +224,7 @@ export default function CalculatorPage() {
               subscriptionStartDate={input.subscriptionStartDate}
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
+              monthlyPayment={input.monthlyPayment ?? 0}
               subscriptionScore={score.subscriptionScore}
               region={input.region}
               onChange={updateInput}
@@ -607,6 +608,7 @@ function AccountStep({
   subscriptionStartDate,
   subscriptionPaymentCount,
   subscriptionBalance,
+  monthlyPayment,
   subscriptionScore,
   region,
   onChange,
@@ -614,6 +616,7 @@ function AccountStep({
   subscriptionStartDate: string;
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
+  monthlyPayment: number;
   subscriptionScore: number;
   region: string;
   onChange: OnChange;
@@ -708,7 +711,7 @@ function AccountStep({
 
       <div className="mt-8 space-y-6">
         <p className="text-sm text-gray-500">
-          아래 두 가지는 점수에 들어가지 않아요. 민간 아파트 1순위 예치금, 공공분양 1순위와 당첨 순서, 특별공급 자격을 확인하는 데 써요.
+          아래 항목은 점수에 들어가지 않아요. 민간 아파트 1순위 예치금, 공공분양 1순위와 당첨 순서, 특별공급 자격을 확인하는 데 써요.
         </p>
         <div>
           <FieldLabel htmlFor="subscriptionPaymentCount">지금까지 몇 번 냈나요?</FieldLabel>
@@ -754,6 +757,29 @@ function AccountStep({
             {subscriptionBalance > 0
               ? `${(subscriptionBalance * 10000).toLocaleString('ko-KR')}원`
               : '민간 아파트는 지역·면적마다 필요한 금액이 달라요 (서울은 전용 85㎡ 이하 300만원, 모든 면적 1,500만원)'}
+          </p>
+        </div>
+
+        <div>
+          <FieldLabel htmlFor="monthlyPayment">한 달에 보통 얼마씩 넣나요? (선택)</FieldLabel>
+          <div className="relative">
+            <input
+              id="monthlyPayment"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={50}
+              value={monthlyPayment === 0 ? '' : monthlyPayment}
+              onChange={(e) => onChange('monthlyPayment', Math.max(0, Number(e.target.value) || 0))}
+              className={`${inputClass} pr-14`}
+              placeholder="예: 25"
+            />
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500">만원</span>
+          </div>
+          <p className="text-xs text-gray-500 mt-1.5">
+            {monthlyPayment > 25
+              ? '한 달에 25만원까지만 인정돼요 (2024년 10월 이전 납입분은 10만원까지). 공공분양 저축 총액은 이 기준으로 추정해요'
+              : '공공분양(전용 40㎡ 초과)은 모은 금액 순으로 뽑아요. 입력하면 인정 저축 총액을 추정해 드려요 (한 달 25만원까지, 2024년 10월 이전은 10만원까지 인정)'}
           </p>
         </div>
       </div>
