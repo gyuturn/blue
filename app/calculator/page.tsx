@@ -704,10 +704,11 @@ function AccountStep({
         <strong>{subscriptionScore}점</strong>
         <span className="text-blue-600"> / 17점</span>
       </Note>
+      <p className="mt-2 text-xs text-gray-500">점수는 가입기간으로만 계산해요. 넣은 금액은 점수가 아니라 1순위 자격과 공공분양 당첨 순서에 쓰여요.</p>
 
       <div className="mt-8 space-y-6">
         <p className="text-sm text-gray-500">
-          아래 두 가지는 점수에 들어가지 않아요. 특별공급과 지역별 기준을 확인하는 데 써요.
+          아래 두 가지는 점수에 들어가지 않아요. 민간 아파트 1순위 예치금, 공공분양 1순위와 당첨 순서, 특별공급 자격을 확인하는 데 써요.
         </p>
         <div>
           <FieldLabel htmlFor="subscriptionPaymentCount">지금까지 몇 번 냈나요?</FieldLabel>
@@ -759,6 +760,11 @@ function AccountStep({
 
       <WhyAsk>
         <p>청약통장을 오래 가지고 있을수록 점수가 올라가요. 낸 횟수가 아니라 처음 가입한 날부터의 기간으로 계산하고, 15년 이상이면 최대 17점이에요.</p>
+        <p className="mt-2">
+          매달 얼마씩 넣는지는 점수와 상관없어요. 대신 금액은 자격에 쓰여요. 민간 아파트는 통장에 모인 돈(예치금)이
+          지역·면적별 기준 이상이어야 1순위가 되고, 공공분양은 면적에 따라 넣은 횟수나 모은 금액(한 달 25만원까지 인정)이
+          많은 순서로 뽑아요.
+        </p>
       </WhyAsk>
     </div>
   );
