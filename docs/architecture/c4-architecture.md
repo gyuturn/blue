@@ -1,6 +1,6 @@
 # 청약 메이트 — C4 아키텍처 상세
 
-> 기준: `main` @ `089b9b0` (2026-12, #170 이후). 다이어그램 요약은 [README](../../README.md#아키텍처)에 있고, 이 문서는 **점검용 상세 표와 요청 흐름**을 담는다.
+> 기준: `main` @ `8e6cfe4` (2026-12, #174 이후). 다이어그램 요약은 [README](../../README.md#아키텍처)에 있고, 이 문서는 C4 각 레벨과 소프트웨어 아키텍처의 **점검용 상세 표**를 담는다.
 > 코드가 바뀌면 이 문서의 표도 함께 고친다. 표의 모든 행은 실제 파일 경로와 1:1로 대응한다.
 
 ---
@@ -149,91 +149,7 @@
 
 ---
 
-## 4. 주요 요청 흐름
-
-### 4.1 게스트 가점 계산 → 로그인 후 저장
-
-```mermaid
-sequenceDiagram
-    actor U as 사용자
-    participant B as 브라우저
-    participant LS as localStorage
-    participant API as /api/scores
-    participant DB as Supabase
-
-    U->>B: /calculator 입력
-    B->>B: lib/calculator.ts 로 84점 계산 (서버 왕복 없음)
-    B->>LS: 결과·입력값 저장
-    B-->>U: /result 표시
-    alt 로그인 상태
-        B->>API: POST /api/scores (쿠키)
-        API->>API: getSession()
-        API->>DB: INSERT subscription_scores
-        API-->>B: 201 / 400 / 401 / 503(db_unavailable)
-    end
-```
-
-### 4.2 카카오 로그인 + 토큰 갱신
-
-```mermaid
-sequenceDiagram
-    actor U as 사용자
-    participant App as Next.js
-    participant MW as Middleware
-    participant K as 카카오
-
-    U->>App: GET /api/auth/kakao
-    App-->>U: 307 kauth.kakao.com/oauth/authorize
-    U->>K: 동의
-    K-->>App: GET /api/auth/kakao/callback?code
-    App->>K: POST /oauth/token
-    App->>K: GET /v2/user/me
-    App->>App: setSession() — 약관 확인 전에 세션·토큰 쿠키 설정
-    alt blue_terms_agreed 없음
-        App-->>U: Set-Cookie + 307 /agree
-    else 동의함
-        App-->>U: Set-Cookie + 307 /
-    end
-    Note over MW: 이후 모든 요청 (api/auth·api/announcements 제외)
-    U->>MW: 요청 (만료 5분 전)
-    MW->>K: refresh_token 갱신
-    alt 성공
-        MW-->>U: 새 토큰 Set-Cookie
-    else 카카오가 거부
-        MW-->>U: 세션·토큰 쿠키 4개 삭제
-    else 네트워크 오류
-        MW-->>U: 그대로 통과 (서비스 유지)
-    end
-```
-
-### 4.3 공고 상세 팝업 (병렬 조회)
-
-```mermaid
-sequenceDiagram
-    participant B as 브라우저
-    participant CDN as Vercel CDN
-    participant App as /api/announcements/*
-    participant DC as Data Cache
-    participant X as odcloud · 청약홈 · RTMS
-
-    B->>CDN: GET /api/announcements?region=
-    CDN-->>B: HIT (s-maxage 1800)
-    par 상세
-        B->>CDN: /detail
-    and 경쟁률
-        B->>CDN: /competition
-    and 시세
-        B->>CDN: /market-price
-    end
-    CDN->>App: MISS
-    App->>DC: fetch(revalidate)
-    DC->>X: 만료 시에만 호출
-    App-->>CDN: Cache-Control (완전한 결과만 길게)
-```
-
----
-
-## 5. CI/CD
+## 4. CI/CD
 
 ```mermaid
 flowchart LR
@@ -248,7 +164,7 @@ flowchart LR
 
 ---
 
-## 6. 점검 포인트
+## 5. 점검 포인트
 
 README의 [점검 포인트](../../README.md#️-점검-포인트-코드-기준으로-발견된-항목) 표와 동일. 수정은 별도 이슈로 진행한다.
 
