@@ -104,14 +104,17 @@ flowchart LR
 
     subgraph domain["Domain — 순수 함수 (클라이언트·서버 공용)"]
         D_calc["calculator.ts<br/>가점 · 특별공급"]
-        D_store["scoreStorage.ts · scoreSync.ts"]
         D_hist["competitionHistory.ts"]
         D_mp["marketPrice.ts · lawdCode.ts"]
-        D_misc["regions · terms · home · maps"]
+        D_misc["subscriptionRules · regions<br/>terms · home · maps"]
+    end
+
+    subgraph cstate["Client 상태 — 브라우저 전용"]
+        C_store["scoreStorage.ts · scoreSync.ts<br/>userLocation.ts · kakaoMaps.ts"]
     end
 
     subgraph infra["Integration — 서버 전용"]
-        I_ann["announcements.ts"]
+        I_ann["announcements.ts<br/>(D-day·배지 헬퍼는 클라이언트도 import)"]
         I_cmp["competitionApi.ts"]
         I_det["applyhomeDetail.ts"]
         I_rtms["rtms.ts"]
@@ -120,7 +123,7 @@ flowchart LR
         I_db["db/index.ts · db/schema.ts"]
     end
 
-    P_calc --> D_calc & D_store
+    P_calc --> D_calc & C_store
     P_ann --> A_ann & A_user
     P_ann --> D_hist & D_mp
     P_home --> I_db
@@ -149,7 +152,7 @@ flowchart TB
     L1["<b>① Presentation</b><br/>app/**/page.tsx · components/ · hooks/<br/>Server Component(홈·탈퇴·가이드·약관) + Client Component(계산기·결과·공고·동의)"]
     L2["<b>② API / BFF</b><br/>app/api/**/route.ts · middleware.ts<br/>인증 확인 · 입력 검증 · Cache-Control 지정"]
     L3["<b>③ Domain</b><br/>lib/calculator · competitionHistory · marketPrice · lawdCode · regions<br/>외부 I/O 없는 순수 함수 — tests/*.test.ts 로 검증"]
-    L4["<b>④ Integration</b><br/>lib/announcements · competitionApi · applyhomeDetail · rtms · geocode<br/>lib/auth/* · lib/db/*  (서버 전용, API 키 보유)"]
+    L4["<b>④ Integration</b><br/>lib/announcements · competitionApi · applyhomeDetail · rtms · geocode<br/>lib/auth/* · lib/db/*  (외부 I/O · API 키 사용, server-only 가드는 없음)"]
     EXT[("외부 API · Supabase Postgres")]
 
     L1 -- "fetch /api/*" --> L2
@@ -182,15 +185,18 @@ flowchart TB
 | Supabase `subscription_scores` | 로그인 사용자의 가점 결과 이력 | `lib/db/schema.ts` |
 | Supabase `favorites` | 로그인 사용자의 즐겨찾기 공고 (user_id + house_manage_no 유니크) | `lib/db/schema.ts` |
 | localStorage | 게스트 가점 · 입력값 · 게스트 즐겨찾기 | `hooks/useLocalStorage.ts` |
+| sessionStorage | 목록 → 상세 페이지로 넘기는 `selectedAnnouncement` · `scoreData` | `app/announcements/**` |
 | httpOnly Cookie | `blue_session` · `blue_access_token` · `blue_refresh_token` · `blue_token_expires_at` · `blue_terms_agreed` | `lib/auth/session.ts` |
 
 ### ⚠️ 점검 포인트 (코드 기준으로 발견된 항목)
 
 | # | 심각도 | 내용 | 위치 |
 |---|---|---|---|
-| 1 | 🔴 | `blue_session` 쿠키가 **서명되지 않은 JSON** — 쿠키의 `id`를 바꾸면 타인의 점수·즐겨찾기 API에 접근 가능 (탈퇴 API만 카카오 재검증) | `lib/auth/session.ts` `getSession()` |
+| 1 | 🔴 | `blue_session` 쿠키가 **서명되지 않은 JSON** — 쿠키의 `id`를 바꾸면 타인의 점수·즐겨찾기 조회·추가·삭제, 홈(`/`) 최근 점수 카드 노출 가능 (탈퇴 API만 카카오 재검증) | `lib/auth/session.ts` `getSession()` |
 | 2 | 🟡 | CD가 동기화하는 환경변수에 `RTMS_API_KEY` · `KAKAO_REST_API_KEY` · `NEXT_PUBLIC_KAKAO_JS_KEY` 없음 (Vercel 대시보드 수동 설정인지 확인 필요) | `.github/workflows/cd.yml` |
-| 3 | 🟡 | CI가 `npm test`를 돌리지 않음 — 가점 계산 회귀 테스트가 머지 게이트에 없음 | `.github/workflows/ci.yml` |
+| 3 | 🟡 | CI가 `npm test`를 돌리지 않음 — 가점 계산 회귀 테스트가 머지 게이트에 없음. 추가하려면 CI Node 20 → 22.6+ 상향 필요(`--experimental-strip-types`) | `.github/workflows/ci.yml` |
+| 3-1 | 🟡 | CD가 `KAKAO_CLIENT_SECRET` · `DATABASE_URL`을 Vercel에 `"type": "plain"`으로 저장 (encrypted/sensitive 아님) | `.github/workflows/cd.yml` |
+| 3-2 | ⚪ | `/api/auth/agree`의 `redirect` 쿼리 미검증 — 절대 URL이면 외부로 리다이렉트 (POST 전용이라 영향 낮음) | `app/api/auth/agree/route.ts` |
 | 4 | ⚪ | `@supabase/supabase-js` 의존성 미사용 (DB는 `postgres` 드라이버로 직접 연결) | `package.json` |
 | 5 | ⚪ | `Dockerfile` · `docker-compose.yml`은 실제 배포 경로(Vercel)에 쓰이지 않음 | 루트 |
 | 6 | ⚪ | `.env.example`에 필수 변수 `DATABASE_URL` · `KAKAO_CLIENT_ID` · `KAKAO_CLIENT_SECRET` · `KAKAO_REDIRECT_URI` 누락 | `.env.example` |
@@ -204,7 +210,7 @@ flowchart TB
 npm install
 cp .env.example .env.local   # 아래 필수 변수 중 빠진 것은 직접 추가
 npm run dev                  # http://localhost:3000
-npm test                     # 도메인 로직 단위 테스트
+npm test                     # 단위 테스트 (Node 22.6+ 필요)
 ```
 
 필요한 환경변수: `DATABASE_URL`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `PUBLIC_DATA_API_KEY`
