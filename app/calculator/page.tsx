@@ -20,6 +20,7 @@ import {
   resultUrl,
   serializeCalcDraft,
 } from '@/lib/scoreStorage';
+import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
 
 const REGIONS = [
@@ -224,6 +225,7 @@ export default function CalculatorPage() {
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
               subscriptionScore={score.subscriptionScore}
+              region={input.region}
               onChange={updateInput}
             />
           )}
@@ -596,13 +598,6 @@ function FamilyStep({
   );
 }
 
-function getPaymentHint(count: number): string {
-  if (count <= 0) return '';
-  if (count >= 24) return '1순위 납입 횟수 조건을 채웠어요 (투기과열지구 등은 24번)';
-  if (count >= 12) return '수도권 1순위 납입 횟수(12번)를 채웠어요. 투기과열지구 등은 24번이 필요해요';
-  return '수도권 1순위는 12번 이상 내야 해요';
-}
-
 function formatWithComma(value: number): string {
   if (value <= 0) return '';
   return value.toLocaleString('ko-KR');
@@ -613,16 +608,18 @@ function AccountStep({
   subscriptionPaymentCount,
   subscriptionBalance,
   subscriptionScore,
+  region,
   onChange,
 }: {
   subscriptionStartDate: string;
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
   subscriptionScore: number;
+  region: string;
   onChange: OnChange;
 }) {
   const [displayBalance, setDisplayBalance] = useState(formatWithComma(subscriptionBalance));
-  const paymentHint = getPaymentHint(subscriptionPaymentCount);
+  const paymentHint = getFirstPriorityPaymentHint(subscriptionPaymentCount, region);
   const initialMonths = getSubscriptionMonths(subscriptionStartDate);
   const [periodYears, setPeriodYears] = useState(
     initialMonths === null ? '' : String(Math.floor(initialMonths / 12)),

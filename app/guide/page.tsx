@@ -192,7 +192,7 @@ export default function GuidePage() {
               </div>
               <h4 className="font-bold text-gray-900 mb-2">청약통장 조건</h4>
               <p className="text-sm text-gray-600 leading-relaxed">
-                청약통장 가입 기간(보통 1~2년), 납입 횟수(12~24회), 예치금 잔액 등의 조건을 충족해야 합니다.
+                청약통장 가입 기간(보통 1~2년), 납입 횟수(수도권 12회, 그 밖의 지역 6회, 규제지역 24회), 예치금 잔액 등의 조건을 충족해야 합니다.
               </p>
             </div>
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
