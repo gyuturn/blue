@@ -2,51 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Announcement } from '@/types';
-import { useLocalStorageItem } from '@/hooks/useLocalStorage';
-
-const LS_KEY = 'blue_favorites';
-
-function parseLsFavorites(raw: string | null): string[] {
-  try {
-    const parsed = JSON.parse(raw ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
+// 즐겨찾기는 로그인 사용자만 쓴다 — 비로그인은 빈 목록, 토글은 무시한다 (#175)
 // isLoggedIn: true = 로그인, false = 비로그인, null = 아직 확인 중
 export function useFavorites(isLoggedIn: boolean | null) {
-  const [serverFavoriteIds, setServerFavoriteIds] = useState<string[]>([]);
+  const [serverFavoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [favoriteMap, setFavoriteMap] = useState<Record<string, string>>({}); // houseManageNo → rowId
-  const [lsRaw, setLsRaw] = useLocalStorageItem(LS_KEY);
-  const lsFavoriteIds = useMemo(() => parseLsFavorites(lsRaw), [lsRaw]);
 
-  const favoriteIds = useMemo(
-    () => (isLoggedIn === false ? lsFavoriteIds : isLoggedIn ? serverFavoriteIds : []),
-    [isLoggedIn, lsFavoriteIds, serverFavoriteIds],
-  );
-
-  const setFavoriteIds = useCallback(
-    (update: string[] | ((prev: string[]) => string[])) => {
-      if (isLoggedIn === false) {
-        const next = typeof update === 'function' ? update(lsFavoriteIds) : update;
-        setLsRaw(JSON.stringify(next));
-      } else {
-        setServerFavoriteIds(update);
-      }
-    },
-    [isLoggedIn, lsFavoriteIds, setLsRaw],
-  );
+  const favoriteIds = useMemo(() => (isLoggedIn ? serverFavoriteIds : []), [isLoggedIn, serverFavoriteIds]);
 
   useEffect(() => {
-    if (!isLoggedIn) return; // 확인 중이거나 비로그인이면 localStorage 값을 그대로 쓴다
+    if (!isLoggedIn) return; // 확인 중이거나 비로그인이면 불러오지 않는다
 
     fetch('/api/favorites')
       .then((r) => r.json())
       .then((json) => {
         const rows: { id: string; houseManageNo: string }[] = json.data ?? [];
-        setServerFavoriteIds(rows.map((r) => r.houseManageNo));
+        setFavoriteIds(rows.map((r) => r.houseManageNo));
         const map: Record<string, string> = {};
         rows.forEach((r) => { map[r.houseManageNo] = r.id; });
         setFavoriteMap(map);
@@ -56,18 +27,10 @@ export function useFavorites(isLoggedIn: boolean | null) {
 
   const toggle = useCallback(
     async (announcement: Announcement) => {
-      if (isLoggedIn === null) return; // auth 확인 전 클릭 무시
+      if (!isLoggedIn) return; // auth 확인 전이거나 비로그인이면 무시
 
       const { id: houseManageNo, complexName, region } = announcement;
       const isFav = favoriteIds.includes(houseManageNo);
-
-      if (!isLoggedIn) {
-        const next = isFav
-          ? favoriteIds.filter((x) => x !== houseManageNo)
-          : [...favoriteIds, houseManageNo];
-        setFavoriteIds(next);
-        return;
-      }
 
       if (isFav) {
         const favId = favoriteMap[houseManageNo];
@@ -100,7 +63,7 @@ export function useFavorites(isLoggedIn: boolean | null) {
           });
       }
     },
-    [favoriteIds, favoriteMap, isLoggedIn, setFavoriteIds]
+    [favoriteIds, favoriteMap, isLoggedIn]
   );
 
   return { favoriteIds, toggle };
