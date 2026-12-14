@@ -101,3 +101,31 @@ export function getDepositSummary(
     text: `통장 잔액 ${money} — ${rows[0].label} 1순위 예치금(${rows[0].required.toLocaleString('ko-KR')}만 원)보다 ${rows[0].shortfall.toLocaleString('ko-KR')}만 원 부족해요`,
   };
 }
+
+// ── 국민주택(공공분양) 순차제 저축 총액 추정 ─────────────────────────────
+// 회차당 인정 한도: 2024년 11월 납입분부터 25만 원, 그 전 10만 원
+// 전용 40㎡ 초과는 저축 총액, 40㎡ 이하는 납입 횟수가 많은 순으로 뽑는다
+
+export const RECOGNIZED_CAP_CHANGE = { year: 2024, month: 11 } as const;
+export const RECOGNIZED_CAP_BEFORE = 10; // 만원
+export const RECOGNIZED_CAP_AFTER = 25; // 만원
+
+/**
+ * 한 달 납입액 × 납입 횟수로 인정 저축 총액(만원)을 추정한다.
+ * 최근 회차부터 매달 한 번씩 낸 것으로 가정해, 2024년 11월 이후 회차는 25만, 그 전은 10만까지만 센다.
+ * 입력이 없으면 null.
+ */
+export function estimateRecognizedTotal(
+  monthlyPayment: number | undefined,
+  count: number,
+  now: Date = new Date(),
+): number | null {
+  if (!(typeof monthlyPayment === 'number' && monthlyPayment > 0) || !(count > 0)) return null;
+  const monthsSinceChange =
+    (now.getFullYear() - RECOGNIZED_CAP_CHANGE.year) * 12 + (now.getMonth() + 1 - RECOGNIZED_CAP_CHANGE.month) + 1;
+  const recent = Math.min(count, Math.max(0, monthsSinceChange));
+  const older = count - recent;
+  return (
+    recent * Math.min(monthlyPayment, RECOGNIZED_CAP_AFTER) + older * Math.min(monthlyPayment, RECOGNIZED_CAP_BEFORE)
+  );
+}

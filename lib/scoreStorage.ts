@@ -41,7 +41,9 @@ export function isEligibilityInput(value: unknown): value is EligibilityInput {
   return (
     BOOLEAN_FIELDS.every((k) => typeof v[k] === 'boolean') &&
     STRING_FIELDS.every((k) => typeof v[k] === 'string') &&
-    NUMBER_FIELDS.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k]))
+    NUMBER_FIELDS.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
+    // 선택 필드: 없거나 유한한 숫자
+    (v.monthlyPayment === undefined || (typeof v.monthlyPayment === 'number' && Number.isFinite(v.monthlyPayment)))
   );
 }
 
@@ -98,7 +100,11 @@ export function isSameInput(a: EligibilityInput, b: EligibilityInput): boolean {
   // jsonb는 키 순서를 바꿔 돌려주므로 문자열이 아니라 필드별로 비교한다
   const x = refreshInput(a);
   const y = refreshInput(b);
-  return [...BOOLEAN_FIELDS, ...STRING_FIELDS, ...NUMBER_FIELDS].every((k) => x[k] === y[k]);
+  return (
+    [...BOOLEAN_FIELDS, ...STRING_FIELDS, ...NUMBER_FIELDS].every((k) => x[k] === y[k]) &&
+    // 선택 필드: 없는 값(예전 기록)과 0은 같은 입력으로 본다
+    (x.monthlyPayment ?? 0) === (y.monthlyPayment ?? 0)
+  );
 }
 
 // 로그인 상태에서 이 기기 기록을 계정에 올릴지 물어볼 때인지 판단한다

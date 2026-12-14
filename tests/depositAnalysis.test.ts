@@ -62,3 +62,16 @@ test('예치금 이유가 등급(level)을 바꾸지 않음', () => {
   assert.equal(getCompetitionAnalysis(announcement, scoreData('서울특별시', 100)).level, base);
   assert.equal(getCompetitionAnalysis(announcement, scoreData('서울특별시', 1500)).level, base);
 });
+
+const publicAnnouncement: Announcement = { ...announcement, id: 't-2', supplyKind: '국민', regulation: undefined };
+
+test('국민 공고: 한 달 납입액이 있으면 인정 저축 총액 추정 이유 추가', () => {
+  const data = scoreData('서울특별시', 1000);
+  const without = getCompetitionAnalysis(publicAnnouncement, data);
+  assert.ok(!without.reasons.some((r) => r.text.includes('저축 총액 약')));
+
+  const withMonthly = { ...data, input: { ...data.input, monthlyPayment: 25 } };
+  const analysis = getCompetitionAnalysis(publicAnnouncement, withMonthly);
+  assert.ok(analysis.reasons.some((r) => r.text.includes('인정 저축 총액 약')));
+  assert.equal(analysis.level, without.level);
+});
