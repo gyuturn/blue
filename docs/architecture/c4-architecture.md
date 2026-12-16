@@ -63,7 +63,7 @@
 | Domain | `lawdCode.ts` | ✗ | 없음 | `tests/lawdCode.test.ts` |
 | Domain | `subscriptionRules.ts` (청약통장 자격 규칙) | ✗ | 없음 | `tests/subscriptionRules.test.ts` |
 | Domain | `regions.ts` · `terms.ts` · `maps.ts` · `home.ts` | ✗ | 없음 | `regions` · `maps` · `home` 테스트 |
-| Client 상태 | `scoreStorage.ts` · `scoreSync.ts` · `userLocation.ts` · `clipboard.ts` · `kakaoMaps.ts` | ✗ (브라우저) | localStorage / `/api/*` / Geolocation | `scoreSync.test.ts` |
+| Client 상태 | `scoreStorage.ts` · `scoreSync.ts` · `deviceStorage.ts` · `userLocation.ts` · `clipboard.ts` · `kakaoMaps.ts` | ✗ (브라우저) | localStorage(예전 키 삭제만) / sessionStorage / `/api/*` / Geolocation | `scoreSync` · `deviceStorage` 테스트 |
 | Integration | `announcements.ts` | △ (D-day·배지·경쟁 분석 헬퍼는 클라이언트도 import) | odcloud | `announcements-cache.test.ts` |
 | Integration | `competitionApi.ts` | ✓ | odcloud | — |
 | Integration | `applyhomeDetail.ts` | ✓ | 청약홈 HTML | — |

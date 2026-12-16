@@ -1,4 +1,5 @@
-import { LEGACY_REGION_KEY } from '@/lib/regions';
+// tests/deviceStorage.test.ts가 node로 직접 불러오므로 상대 경로로 import한다
+import { LEGACY_REGION_KEY } from './regions.ts';
 
 // 더는 읽지 않는 예전 키 — 남아 있으면 접속 시 지운다
 // (#175: 게스트 점수 기록 · 계정 동기화 거절 기록 · 게스트 즐겨찾기 · 예전 지역 선택)
