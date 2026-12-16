@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.27.0",
     "@supabase/supabase-js": "^2.99.3",
     "drizzle-orm": "^0.45.1",
     "next": "16.1.6",
