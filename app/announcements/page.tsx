@@ -66,6 +66,9 @@ export default function AnnouncementsPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  // 네트워크 오류·서버 오류를 '공고 0건'과 구분해 안내한다 (#194)
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedRegion, setSelectedRegion] = useState(INITIAL_REGION);
   // 사용자가 지역 칩을 직접 고르면 위치 결과로 덮어쓰지 않는다 (#137)
   const regionTouchedRef = useRef(false);
@@ -150,14 +153,19 @@ export default function AnnouncementsPage() {
     let cancelled = false;
     const fetchData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const res = await fetch(`/api/announcements${getRegionQuery(selectedRegion)}`);
+        if (!res.ok) throw new Error(`announcements ${res.status}`);
         const json = await res.json();
         if (cancelled) return;
         setAnnouncements(json.data ?? []);
         setIsMock(json.isMock ?? false);
       } catch {
-        if (!cancelled) setAnnouncements([]);
+        if (!cancelled) {
+          setAnnouncements([]);
+          setLoadError(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -166,7 +174,7 @@ export default function AnnouncementsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedRegion]);
+  }, [selectedRegion, reloadKey]);
 
   // 위치 확인 → 내 시/도 (#137). 실패하면 전체 공고 그대로
   // fromButton: 사용자가 [위치 허용]을 눌렀으면 칩 선택 여부와 상관없이 내 시/도로 바꾸고, 실패 이유를 알려준다
@@ -285,7 +293,7 @@ export default function AnnouncementsPage() {
               <h1 className="text-2xl font-bold text-gray-900">청약 공고</h1>
               <p className="text-gray-500 text-sm mt-1">최신 <Tooltip term={TERM_MAP.gonggoPyo.term} definition={TERM_MAP.gonggoPyo.shortDef}>모집공고</Tooltip>를 확인하세요</p>
             </div>
-            {!loading && (
+            {!loading && !loadError && (
               isMock ? (
                 <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-medium">
                   샘플 데이터
@@ -465,7 +473,7 @@ export default function AnnouncementsPage() {
         </div>
 
         {/* Mock data notice */}
-        {!loading && isMock && (
+        {!loading && !loadError && isMock && (
           <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl">
             <p className="text-xs text-amber-700">
               API 키를 설정하면 실제 데이터를 확인할 수 있어요. 현재는 샘플 데이터를 표시하고 있습니다.
@@ -484,7 +492,23 @@ export default function AnnouncementsPage() {
         )}
 
         {/* Announcements Map / List */}
-        {activeTab === 'map' && !loading ? (
+        {!loading && loadError ? (
+          <div className="text-center py-12" role="alert">
+            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
+              <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+            </div>
+            <p className="text-gray-700 font-medium">공고를 불러오지 못했어요</p>
+            <p className="text-gray-400 text-sm mt-1">인터넷 연결을 확인해 주세요</p>
+            <button
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold"
+            >
+              다시 시도
+            </button>
+          </div>
+        ) : activeTab === 'map' && !loading ? (
           <AnnouncementMap
             key={selectedRegion}
             region={selectedRegion}
