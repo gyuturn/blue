@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import StepIndicator from '@/components/StepIndicator';
 import Disclaimer from '@/components/Disclaimer';
-import { useLocalStorageItem } from '@/hooks/useLocalStorage';
 import {
   calcHomelessStartDate,
   calcHomelessYearsFromPolicy,
@@ -13,13 +12,7 @@ import {
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
-import {
-  CALC_DRAFT_KEY,
-  parseCalcDraft,
-  refreshInput,
-  resultUrl,
-  serializeCalcDraft,
-} from '@/lib/scoreStorage';
+import { resultUrl } from '@/lib/scoreStorage';
 import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
 
@@ -64,25 +57,11 @@ const defaultInput: EligibilityInput = {
 
 type OnChange = <K extends keyof EligibilityInput>(key: K, value: EligibilityInput[K]) => void;
 
-function clampStep(step: number) {
-  return Math.min(Math.max(step, 1), TOTAL_STEPS);
-}
-
 export default function CalculatorPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [input, setInput] = useState<EligibilityInput>(defaultInput);
-  const [draftRaw, setDraftRaw] = useLocalStorageItem(CALC_DRAFT_KEY);
-  const draft = useMemo(() => parseCalcDraft(draftRaw), [draftRaw]);
-  // 이전 작성분이 있을 때 이어할지 정하기 전에는 draft를 덮어쓰지 않는다
-  const [resumeDecided, setResumeDecided] = useState(false);
-  const showResumeBanner = !!draft && !resumeDecided;
-
-  useEffect(() => {
-    if (!resumeDecided) return;
-    const pristine = step === 1 && JSON.stringify(input) === JSON.stringify(defaultInput);
-    if (!pristine) setDraftRaw(serializeCalcDraft(input, step));
-  }, [input, step, resumeDecided, setDraftRaw]);
+  // 입력값은 화면 상태에만 둔다 — 공용 기기에 개인 입력값을 남기지 않는다 (#185)
 
   const score = useMemo(() => calculateTotalScore(input), [input]);
 
@@ -96,20 +75,7 @@ export default function CalculatorPage() {
     document.getElementById('question-title')?.focus({ preventScroll: true });
   }, [step]);
 
-  const resumeDraft = () => {
-    if (!draft) return;
-    setInput(refreshInput(draft.input));
-    setStep(clampStep(draft.step));
-    setResumeDecided(true);
-  };
-
-  const startOver = () => {
-    setDraftRaw(null);
-    setResumeDecided(true);
-  };
-
   const updateInput: OnChange = (key, value) => {
-    setResumeDecided(true);
     setInput((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'birthDate' || key === 'isMarried' || key === 'marriageDate') {
@@ -124,7 +90,6 @@ export default function CalculatorPage() {
   };
 
   const handleNext = () => {
-    setResumeDecided(true);
     if (step < TOTAL_STEPS) {
       setStep((s) => s + 1);
       window.scrollTo({ top: 0 });
@@ -134,7 +99,6 @@ export default function CalculatorPage() {
   };
 
   const handleBack = () => {
-    setResumeDecided(true);
     if (step > 1) {
       setStep((s) => s - 1);
       window.scrollTo({ top: 0 });
@@ -168,29 +132,6 @@ export default function CalculatorPage() {
             <StepIndicator currentStep={step} totalSteps={TOTAL_STEPS} />
           </div>
         </div>
-
-        {showResumeBanner && draft && (
-          <div className="bg-blue-50 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-semibold text-gray-900">지난번에 입력하던 내용이 있어요</p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              &lsquo;{STEP_LABELS[clampStep(draft.step) - 1]}&rsquo; 질문에서 멈췄어요
-            </p>
-            <div className="flex gap-2 mt-3">
-              <button
-                onClick={resumeDraft}
-                className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
-              >
-                이어서 하기
-              </button>
-              <button
-                onClick={startOver}
-                className="flex-1 py-2.5 rounded-xl bg-white text-gray-700 text-sm font-semibold hover:bg-gray-100 transition-colors"
-              >
-                처음부터
-              </button>
-            </div>
-          </div>
-        )}
 
         <div key={step} className="animate-fade-slide-in pb-6">
           {step === 1 && (
