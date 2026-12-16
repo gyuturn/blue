@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Announcement } from '@/types';
+import { agreeHref } from '@/lib/auth/returnTo';
 
 // 즐겨찾기는 로그인 사용자만 쓴다 — 비로그인은 빈 목록, 토글은 무시한다 (#175)
 // 4xx·5xx도 실패로 보고 낙관적 변경을 되돌린다. 약관 미동의(403, #181)면 동의 화면으로 보낸다
 function checkResponse(r: Response): Response {
-  if (r.status === 403) window.location.assign('/agree');
+  if (r.status === 403) window.location.assign(agreeHref(window.location.pathname + window.location.search));
   if (!r.ok) throw new Error(`favorites ${r.status}`);
   return r;
 }

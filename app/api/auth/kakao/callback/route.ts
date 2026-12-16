@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeCodeForToken, getKakaoUser } from '@/lib/auth/kakao';
 import { setSession } from '@/lib/auth/session';
+import { RETURN_TO_COOKIE, resolveReturnTo } from '@/lib/auth/returnTo';
+import { hasAgreedTerms } from '@/lib/auth/terms';
 import type { TokenData } from '@/types/auth';
 
-const TERMS_AGREED_COOKIE = 'blue_terms_agreed';
+// 로그인 실패 시 복귀 경로 쿠키도 지워, 나중에 동의 화면에서 오래된 경로로 가지 않게 한다
+function loginFailed(request: NextRequest): NextResponse {
+  const response = NextResponse.redirect(new URL('/?login=failed', request.url));
+  response.cookies.delete({ name: RETURN_TO_COOKIE, path: '/' });
+  return response;
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -11,7 +18,7 @@ export async function GET(request: NextRequest) {
   const error = searchParams.get('error');
 
   if (error || !code) {
-    return NextResponse.redirect(new URL('/?login=failed', request.url));
+    return loginFailed(request);
   }
 
   try {
@@ -32,15 +39,19 @@ export async function GET(request: NextRequest) {
 
     await setSession(user, tokens);
 
-    // 약관 동의 여부 확인 — 미동의 시 동의 화면으로
-    const termsAgreed = request.cookies.get(TERMS_AGREED_COOKIE)?.value;
-    if (!termsAgreed) {
+    // 약관 동의 여부 확인 — 미동의 시 동의 화면으로 (복귀 경로 쿠키는 동의 후에 쓰도록 남겨 둔다)
+    // 게이트(#181)와 같은 기준으로 판단한다
+    if (!(await hasAgreedTerms())) {
       return NextResponse.redirect(new URL('/agree', request.url));
     }
 
-    return NextResponse.redirect(new URL('/', request.url));
+    // 로그인을 시작한 화면으로 돌아간다 (#182) — 쿠키 값도 다시 검증한다
+    const returnTo = resolveReturnTo(request.cookies.get(RETURN_TO_COOKIE)?.value);
+    const response = NextResponse.redirect(new URL(returnTo, request.url));
+    response.cookies.delete({ name: RETURN_TO_COOKIE, path: '/' });
+    return response;
   } catch (err) {
     console.error('[Kakao callback error]', err);
-    return NextResponse.redirect(new URL('/?login=failed', request.url));
+    return loginFailed(request);
   }
 }

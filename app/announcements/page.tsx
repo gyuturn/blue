@@ -320,7 +320,7 @@ export default function AnnouncementsPage() {
             <span className="text-sm text-blue-700">로그인하면 내 가점으로 맞춤 공고를 볼 수 있어요</span>
             {/* API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다 */}
             <a
-              href="/api/auth/kakao"
+              href="/api/auth/kakao?returnTo=%2Fannouncements"
               className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
             >
               로그인

@@ -1,11 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { resolveReturnTo } from '@/lib/auth/returnTo';
 
 export default function AgreePage() {
-  const router = useRouter();
   const [allAgreed, setAllAgreed] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
@@ -28,8 +27,23 @@ export default function AgreePage() {
   const handleAgree = async () => {
     if (!canProceed || loading) return;
     setLoading(true);
-    await fetch('/api/auth/agree?redirect=/', { method: 'POST' });
-    router.replace('/');
+    // 로그인을 시작한 화면으로 돌아간다 (#182) — 서버가 검증한 경로를 한 번 더 검증한다
+    let redirectTo = '/';
+    try {
+      // 게이트에서 왔으면 `?returnTo=`로 돌아갈 경로가 넘어온다 (서버에서 다시 검증)
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+      const query = returnTo ? `?redirect=${encodeURIComponent(returnTo)}` : '';
+      const res = await fetch(`/api/auth/agree${query}`, { method: 'POST' });
+      if (res.ok) {
+        const body: { redirectTo?: string } = await res.json();
+        redirectTo = resolveReturnTo(body.redirectTo);
+      }
+    } catch {
+      // 네트워크 오류여도 기존처럼 홈으로 보낸다
+    }
+    // 전체 페이지 이동: 새 약관 동의 쿠키로 서버 게이트를 다시 거치고,
+    // 이전에 prefetch된 Router Cache(예: /agree로 보내던 /calculator)를 쓰지 않는다
+    window.location.replace(redirectTo);
   };
 
   return (
