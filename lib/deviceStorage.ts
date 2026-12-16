@@ -1,17 +1,16 @@
 import { LEGACY_REGION_KEY } from '@/lib/regions';
-import { CALC_DRAFT_KEY } from '@/lib/scoreStorage';
 
-// 비로그인 저장 기능을 없애면서(#175) 더는 읽지 않는 예전 키 — 남아 있으면 접속 시 지운다
-// (게스트 점수 기록 · 계정 동기화 거절 기록 · 게스트 즐겨찾기 · 예전 지역 선택)
+// 더는 읽지 않는 예전 키 — 남아 있으면 접속 시 지운다
+// (#175: 게스트 점수 기록 · 계정 동기화 거절 기록 · 게스트 즐겨찾기 · 예전 지역 선택)
+// (#185: 계산기 작성 중 임시저장 — 공용 기기에 개인 입력값을 남기지 않도록 기능 삭제)
 export const LEGACY_DEVICE_KEYS = [
   'blue_last_score_v1',
   'blue_sync_dismissed_v1',
   'blue_favorites',
   LEGACY_REGION_KEY,
+  'blue_calc_draft_v2',
 ] as const;
 
-// 로그인 사용자가 이 기기에 남기는 개인 데이터 — 로그아웃·탈퇴 시 지운다
-const ACCOUNT_LOCAL_KEYS = [CALC_DRAFT_KEY] as const;
 // 결과 화면이 탭 단위로 남기는 점수·입력값
 const ACCOUNT_SESSION_KEYS = ['scoreData'] as const;
 
@@ -37,6 +36,7 @@ export function clearAccountDeviceData(
   local: StorageLike = window.localStorage,
   session: StorageLike = window.sessionStorage,
 ): void {
-  removeAll(local, [...LEGACY_DEVICE_KEYS, ...ACCOUNT_LOCAL_KEYS]);
+  // localStorage에는 더 이상 개인 데이터를 쓰지 않지만, 정리 전 남은 예전 키는 함께 지운다
+  removeAll(local, LEGACY_DEVICE_KEYS);
   removeAll(session, ACCOUNT_SESSION_KEYS);
 }

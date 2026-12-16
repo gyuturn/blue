@@ -28,7 +28,7 @@
 | 컨테이너 | 기술 | 책임 | 비고 |
 |---|---|---|---|
 | 브라우저 / PWA | React 19 Client Components, Tailwind v4 | 입력 폼, 가점 계산(클라이언트), 공고 목록·지도·팝업 | `app/manifest.ts`, `public/sw.js` (캐시 없는 최소 SW) |
-| localStorage | Web Storage | 게스트 가점 결과·입력값, 게스트 즐겨찾기 | `hooks/useLocalStorage.ts`, `lib/scoreStorage.ts` |
+| localStorage | Web Storage | 저장하지 않음 — 예전 키만 접속·로그아웃·탈퇴 시 삭제 (#175, #185) | `lib/deviceStorage.ts` |
 | httpOnly 쿠키 | — | 세션 사용자, 카카오 access/refresh 토큰, 만료 시각, 약관 동의 | `lib/auth/session.ts`, `app/api/auth/agree` |
 | Edge Middleware | Next.js Middleware (Vercel Edge) | 만료 5분 전 카카오 토큰 자동 갱신, 실패 시 쿠키 정리 | `middleware.ts` — `api/auth`, `api/announcements`, 정적 파일 제외 |
 | Next.js App | Next.js 16 App Router (Vercel Serverless) | 페이지 렌더링, `/api/*` BFF, 외부 API 키 보관 | `next.config.ts` `output: standalone` |
@@ -45,7 +45,7 @@
 | 경로 | 렌더링 | 하는 일 | 주요 의존 |
 |---|---|---|---|
 | `/` | Server | 로그인 + 저장된 점수 있으면 공고로 리다이렉트, 아니면 랜딩 · 최근 점수 카드 | `lib/home.ts`, `lib/db` |
-| `/calculator` | Client | 단계별 입력 | `lib/calculator.ts`, `useLocalStorage` |
+| `/calculator` | Client | 단계별 입력 | `lib/calculator.ts` |
 | `/result` | Client | 가점·특별공급 결과, 로그인 시 계정 저장 | `lib/calculator.ts`, `lib/scoreSync.ts` |
 | `/announcements` | Client | 공고 목록 · 지역 필터 · 지도 · 상세 팝업 · 즐겨찾기 | `/api/announcements/*`, `useFavorites` |
 | `/announcements/[id]` | Client | 공고 상세 — 목록에서 넘긴 sessionStorage 값으로 렌더 | sessionStorage, `/api/announcements/competition` |
