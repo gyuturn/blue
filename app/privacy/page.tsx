@@ -6,7 +6,8 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const lastUpdated = '2026년 11월 1일';
+  const effectiveDate = '2026년 12월 16일';
+  const lastUpdated = '2026년 12월 16일';
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -18,7 +19,9 @@ export default function PrivacyPage() {
         </div>
 
         <h1 className="text-2xl font-bold text-gray-900 mb-2">개인정보 처리방침</h1>
-        <p className="text-sm text-gray-400 mb-8">최종 수정일: {lastUpdated}</p>
+        <p className="text-sm text-gray-400 mb-8">
+          시행일: {effectiveDate} · 최종 수정일: {lastUpdated}
+        </p>
 
         <div className="space-y-8 text-sm text-gray-700 leading-relaxed">
 
@@ -36,17 +39,20 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-gray-900 mb-3">2. 수집하는 개인정보 항목</h2>
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-gray-100 p-4">
-                <p className="font-semibold text-gray-800 mb-2">카카오 로그인 시 수집 (선택)</p>
+                <p className="font-semibold text-gray-800 mb-2">카카오 로그인 시 수집</p>
                 <ul className="list-disc list-inside space-y-1 text-gray-600">
                   <li>카카오 계정 고유 ID</li>
                   <li>닉네임</li>
                   <li>프로필 이미지 URL</li>
                 </ul>
-                <p className="text-xs text-gray-400 mt-2">* 로그인하지 않아도 서비스 이용 가능합니다.</p>
+                <p className="text-xs text-gray-400 mt-2">
+                  * 청약 공고 조회는 로그인 없이 이용할 수 있습니다. 가점 계산과 즐겨찾기는 카카오 로그인과
+                  약관 동의 후 이용할 수 있습니다.
+                </p>
               </div>
 
               <div className="bg-white rounded-xl border border-gray-100 p-4">
-                <p className="font-semibold text-gray-800 mb-2">청약 가점 계산 시 수집 (선택, 로그인 이용자만 저장)</p>
+                <p className="font-semibold text-gray-800 mb-2">청약 가점 계산 시 수집 (로그인 이용자)</p>
                 <ul className="list-disc list-inside space-y-1 text-gray-600">
                   <li>생년월일 (연·월)</li>
                   <li>혼인 여부 및 혼인 연월</li>
@@ -54,7 +60,10 @@ export default function PrivacyPage() {
                   <li>청약통장 가입 시작일 및 납입 횟수</li>
                   <li>거주 지역</li>
                 </ul>
-                <p className="text-xs text-gray-400 mt-2">* 비로그인 시 기기 내 임시 저장 후 자동 삭제됩니다.</p>
+                <p className="text-xs text-gray-400 mt-2">
+                  * 입력값과 계산 결과는 계정의 가점 계산 이력으로 저장됩니다. 작성 중인 입력값을 기기에 따로
+                  저장하지 않습니다.
+                </p>
               </div>
 
               <div className="bg-white rounded-xl border border-gray-100 p-4">
@@ -62,6 +71,30 @@ export default function PrivacyPage() {
                 <ul className="list-disc list-inside space-y-1 text-gray-600">
                   <li>즐겨찾기한 청약 공고 정보 (단지명, 지역, 공고 번호)</li>
                 </ul>
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-100 p-4">
+                <p className="font-semibold text-gray-800 mb-2">내 위치 사용 시 (선택, 위치 권한을 허용한 경우만)</p>
+                <ul className="list-disc list-inside space-y-1 text-gray-600">
+                  <li>기기의 현재 위치(위도·경도)</li>
+                </ul>
+                <p className="text-xs text-gray-400 mt-2">
+                  * 공고 화면에서 내 지역 공고를 보여 주고 지도에 내 위치를 표시하는 데만 씁니다. 지역을 찾을
+                  때는 좌표를 약 1km 단위로 줄여 시·도 이름으로 바꾸며, 위치는 서버에 저장하지 않습니다.
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-100 p-4">
+                <p className="font-semibold text-gray-800 mb-2">이용 중 브라우저(이 기기)에 저장되는 정보</p>
+                <ul className="list-disc list-inside space-y-1 text-gray-600">
+                  <li>쿠키: 로그인 정보(카카오 회원번호, 닉네임, 프로필 이미지 주소)와 로그인 유지용 인증 토큰</li>
+                  <li>쿠키: 약관 동의 여부</li>
+                  <li>쿠키: 로그인 후 돌아갈 화면 주소</li>
+                  <li>세션 저장소: 이 탭에서 방금 계산한 점수와 입력값, 위치 안내 닫음 여부</li>
+                </ul>
+                <p className="text-xs text-gray-400 mt-2">
+                  * 세션 저장소의 정보는 브라우저 탭을 닫으면 자동으로 지워지고, 로그아웃·회원탈퇴 시에도 지워집니다.
+                </p>
               </div>
             </div>
           </section>
@@ -92,8 +125,24 @@ export default function PrivacyPage() {
                 <span className="text-gray-700">회원 탈퇴 또는 직접 삭제 시까지</span>
               </div>
               <div className="flex gap-4 text-xs">
-                <span className="text-gray-400 w-28 flex-shrink-0">비로그인 임시 데이터</span>
-                <span className="text-gray-700">브라우저 세션 종료 시 자동 삭제</span>
+                <span className="text-gray-400 w-28 flex-shrink-0">로그인 정보 쿠키</span>
+                <span className="text-gray-700">최대 7일 (로그아웃·회원탈퇴 시 즉시 삭제)</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">약관 동의 쿠키</span>
+                <span className="text-gray-700">최대 1년 (회원탈퇴 시 즉시 삭제)</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">돌아갈 화면 쿠키</span>
+                <span className="text-gray-700">최대 10분 (로그인을 마치면 삭제)</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">세션 저장소</span>
+                <span className="text-gray-700">브라우저 탭을 닫을 때까지 (로그아웃·회원탈퇴 시 삭제)</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">위치 정보</span>
+                <span className="text-gray-700">저장하지 않음</span>
               </div>
             </div>
           </section>
@@ -112,6 +161,12 @@ export default function PrivacyPage() {
               <div>
                 <p className="font-medium text-gray-800 text-xs">Kakao (인증)</p>
                 <p className="text-gray-500 text-xs mt-0.5">카카오 계정으로 로그인 시 인증 정보 처리</p>
+              </div>
+              <div>
+                <p className="font-medium text-gray-800 text-xs">Kakao (지도·지역 변환)</p>
+                <p className="text-gray-500 text-xs mt-0.5">
+                  내 위치 사용 시 지도 표시, 약 1km 단위로 줄인 좌표를 시·도 이름으로 변환
+                </p>
               </div>
             </div>
           </section>
@@ -157,7 +212,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-base font-bold text-gray-900 mb-3">8. 문의</h2>
             <p className="text-gray-600">
-              개인정보 관련 문의는 GitHub 이슈를 통해 접수해 주세요.
+              개인정보 관련 문의·열람·정정·삭제 요청은 아래 GitHub 이슈로 접수해 주세요.
             </p>
             <a
               href="https://github.com/gyuturn/blue/issues"
@@ -167,6 +222,17 @@ export default function PrivacyPage() {
             >
               github.com/gyuturn/blue/issues
             </a>
+            <p className="text-gray-500 text-xs mt-3">
+              GitHub 이슈는 누구나 볼 수 있는 공개 게시판이니 이름·연락처 같은 개인정보는 적지 말아 주세요.
+              개인정보 보호책임자와 이메일 문의처는 정해지는 대로 이 처리방침에 추가하고 알려 드립니다.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-bold text-gray-900 mb-3">9. 시행일</h2>
+            <p className="text-gray-600">
+              본 처리방침은 {effectiveDate}부터 시행합니다. 내용이 바뀌면 시행일과 함께 이 페이지에 알립니다.
+            </p>
           </section>
 
         </div>
