@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { resolveReturnTo } from '@/lib/auth/returnTo';
 
 export default function AgreePage() {
   const router = useRouter();
@@ -28,8 +29,18 @@ export default function AgreePage() {
   const handleAgree = async () => {
     if (!canProceed || loading) return;
     setLoading(true);
-    await fetch('/api/auth/agree?redirect=/', { method: 'POST' });
-    router.replace('/');
+    // 로그인을 시작한 화면으로 돌아간다 (#182) — 서버가 검증한 경로를 한 번 더 검증한다
+    let redirectTo = '/';
+    try {
+      const res = await fetch('/api/auth/agree', { method: 'POST' });
+      if (res.ok) {
+        const body: { redirectTo?: string } = await res.json();
+        redirectTo = resolveReturnTo(body.redirectTo);
+      }
+    } catch {
+      // 네트워크 오류여도 기존처럼 홈으로 보낸다
+    }
+    router.replace(redirectTo);
   };
 
   return (

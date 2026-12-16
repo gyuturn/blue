@@ -1,4 +1,15 @@
+'use client';
+
 import Link from 'next/link';
+import type { MouseEvent } from 'react';
+import { kakaoLoginHref } from '@/lib/auth/returnTo';
+
+// 로그인 후 지금 보고 있는 화면(예: /calculator)으로 돌아오도록 클릭 시점의 주소를 넘긴다 (#182)
+// 레이아웃(서버 컴포넌트)에서 렌더되므로 경로를 prop 대신 브라우저 주소에서 읽는다.
+function handleLoginClick(e: MouseEvent<HTMLAnchorElement>) {
+  e.preventDefault();
+  window.location.href = kakaoLoginHref(window.location.pathname + window.location.search);
+}
 
 // 비로그인 사용자는 공고 조회만 할 수 있다 (#175) — 계산기·결과 화면 대신 보여주는 안내
 export default function LoginRequired() {
@@ -29,6 +40,7 @@ export default function LoginRequired() {
         {/* API 라우트로 이동해야 카카오 인증 페이지로 리다이렉트되므로 Link 대신 a를 쓴다 */}
         <a
           href="/api/auth/kakao"
+          onClick={handleLoginClick}
           className="mt-8 block w-full rounded-2xl bg-[#FEE500] py-4 text-base font-semibold text-gray-900 transition-all hover:brightness-95 active:scale-[0.99]"
         >
           카카오로 로그인

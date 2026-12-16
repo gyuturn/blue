@@ -121,7 +121,7 @@ export default async function HomePage() {
           ) : (
             // 비로그인은 공고 조회만 가능하다 (#175) — API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다
             <a
-              href="/api/auth/kakao"
+              href="/api/auth/kakao?returnTo=%2Fcalculator"
               className="block w-full rounded-2xl bg-[#FEE500] py-4 text-center text-base font-semibold text-gray-900 transition-all hover:brightness-95 active:scale-[0.99]"
             >
               카카오로 로그인하고 점수 알아보기
