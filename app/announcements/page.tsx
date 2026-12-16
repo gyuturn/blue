@@ -895,8 +895,21 @@ function AnnouncementDetail({
             <SectionLabel>청약 일정</SectionLabel>
             <div className="space-y-3 mt-3">
               {detail.announcementDate && <InfoRow label="모집공고일" value={detail.announcementDate} />}
-              {detail.schedule.map((s) => (
-                <div key={s.type} className="flex items-start gap-2 text-sm">
+              {detail.schedule.length === 0 && (
+                /* 청약홈 상세에서 접수 일정을 못 읽으면 목록 API 접수기간으로 대체, 그것도 없으면 안내 */
+                announcement.subscriptionStartDate ? (
+                  <InfoRow
+                    label="청약 접수"
+                    value={announcement.subscriptionEndDate && announcement.subscriptionEndDate !== announcement.subscriptionStartDate
+                      ? `${announcement.subscriptionStartDate} ~ ${announcement.subscriptionEndDate}`
+                      : announcement.subscriptionStartDate}
+                  />
+                ) : (
+                  <p className="text-xs text-gray-500">접수 일정은 아래 &lsquo;청약홈에서 직접 보기&rsquo;에서 확인해 주세요.</p>
+                )
+              )}
+              {detail.schedule.map((s, i) => (
+                <div key={`${s.type}-${i}`} className="flex items-start gap-2 text-sm">
                   <span className="text-gray-400 w-20 flex-shrink-0 text-xs pt-0.5">{s.type}</span>
                   <div>
                     <p className="text-gray-800 font-medium text-xs">{s.localDate || s.otherDate}</p>
