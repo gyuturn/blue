@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Announcement } from '@/types';
+
 // 즐겨찾기는 로그인 사용자만 쓴다 — 비로그인은 빈 목록, 토글은 무시한다 (#175)
+// 4xx·5xx도 실패로 보고 낙관적 변경을 되돌린다. 약관 미동의(403, #181)면 동의 화면으로 보낸다
+function checkResponse(r: Response): Response {
+  if (r.status === 403) window.location.assign('/agree');
+  if (!r.ok) throw new Error(`favorites ${r.status}`);
+  return r;
+}
+
 // isLoggedIn: true = 로그인, false = 비로그인, null = 아직 확인 중
 export function useFavorites(isLoggedIn: boolean | null) {
   const [serverFavoriteIds, setFavoriteIds] = useState<string[]>([]);
@@ -39,11 +47,13 @@ export function useFavorites(isLoggedIn: boolean | null) {
         // optimistic remove
         setFavoriteIds((prev) => prev.filter((x) => x !== houseManageNo));
         setFavoriteMap((prev) => { const n = { ...prev }; delete n[houseManageNo]; return n; });
-        fetch(`/api/favorites/${favId}`, { method: 'DELETE' }).catch(() => {
-          // rollback
-          setFavoriteIds((prev) => [...prev, houseManageNo]);
-          setFavoriteMap((prev) => ({ ...prev, [houseManageNo]: favId }));
-        });
+        fetch(`/api/favorites/${favId}`, { method: 'DELETE' })
+          .then(checkResponse)
+          .catch(() => {
+            // rollback
+            setFavoriteIds((prev) => [...prev, houseManageNo]);
+            setFavoriteMap((prev) => ({ ...prev, [houseManageNo]: favId }));
+          });
       } else {
         // optimistic add
         setFavoriteIds((prev) => [...prev, houseManageNo]);
@@ -52,6 +62,7 @@ export function useFavorites(isLoggedIn: boolean | null) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ houseManageNo, complexName, region }),
         })
+          .then(checkResponse)
           .then((r) => r.json())
           .then((json) => {
             if (json.data?.id) {
