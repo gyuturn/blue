@@ -42,7 +42,7 @@
 | `kakao_login_completed` | 로그인 콜백이 남긴 1회용 쿠키(`blue_login_event`, 10분)를 첫 화면의 `AnalyticsIdentify`가 읽고 지운 뒤 전송 | - |
 | `score_saved` | 결과 화면 계정 저장 성공(`saved`) | - |
 | `announcement_viewed` | 공고 목록 조회 성공(지역 변경 포함) | `region` (시/도 또는 `전체`) |
-| `announcement_detail_viewed` | 공고 상세 바텀시트 열기(목록·지도) | - |
+| `announcement_detail_viewed` | 공고 상세 바텀시트 열기(목록·지도), 상세 페이지 `/announcements/[id]` 직접 진입 시 공고 조회 성공 | - |
 | `favorite_added` | `hooks/useFavorites.ts` 즐겨찾기 추가 서버 저장 성공 | - |
 
 ## 개인정보 원칙
