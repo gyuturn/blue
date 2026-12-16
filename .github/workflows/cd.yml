@@ -35,6 +35,11 @@ jobs:
           sync_env() {
             KEY=$1
             VALUE=$2
+            # 값이 비어 있으면(시크릿 미등록) Vercel API 호출 없이 건너뛴다
+            if [ -z "$VALUE" ]; then
+              echo "skip $KEY (empty)"
+              return 0
+            fi
             # 기존 env var ID 조회
             ENV_ID=$(curl -sf "https://api.vercel.com/v9/projects/$PROJECT_ID/env?decrypt=false" \
               -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" | \
@@ -61,9 +66,22 @@ jobs:
           sync_env "KAKAO_REDIRECT_URI" "${{ secrets.KAKAO_REDIRECT_URI }}"
           sync_env "PUBLIC_DATA_API_KEY" "${{ secrets.PUBLIC_DATA_API_KEY }}"
           sync_env "DATABASE_URL" "${{ secrets.DATABASE_URL }}"
+          # 모니터링 (#166 Sentry, #167 PostHog) — 미등록이면 skip
+          sync_env "NEXT_PUBLIC_SENTRY_DSN" "${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}"
+          sync_env "NEXT_PUBLIC_POSTHOG_KEY" "${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}"
+          sync_env "NEXT_PUBLIC_POSTHOG_HOST" "${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}"
+
+      # sync 이전에 받은 env에는 방금 동기화한 값이 없으므로, 같은 배포의 빌드에 반영되도록 다시 받는다
+      - name: Re-pull Vercel environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          # 소스맵 업로드용 (없으면 업로드만 건너뛰고 빌드는 정상 진행)
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
       - name: Deploy
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
