@@ -87,7 +87,10 @@ export function resolveRegionParam(region: string): string {
 }
 
 // 공공데이터 API 호출 (서버에서만 사용)
-export async function fetchAnnouncementsFromAPI(region?: string): Promise<Announcement[]> {
+export async function fetchAnnouncementsFromAPI(
+  region?: string,
+  options: { houseManageNo?: string } = {},
+): Promise<Announcement[]> {
   const apiKey = process.env.PUBLIC_DATA_API_KEY;
   if (!apiKey) {
     return [];
@@ -110,6 +113,10 @@ export async function fetchAnnouncementsFromAPI(region?: string): Promise<Announ
     if (region) {
       const resolvedRegion = resolveRegionParam(region);
       queryParams.append('cond[SUBSCRPT_AREA_CODE_NM::EQ]', resolvedRegion);
+    }
+    // 단건 조회 (#193): 전체 목록은 최신 20건뿐이라 공유 링크 공고가 빠질 수 있다
+    if (options.houseManageNo) {
+      queryParams.append('cond[HOUSE_MANAGE_NO::EQ]', options.houseManageNo);
     }
 
     const url = `${baseUrl}?serviceKey=${apiKey}&${queryParams.toString()}`;
@@ -651,4 +658,16 @@ export async function loadAnnouncements(region?: string): Promise<{ announcement
   });
 
   return { announcements, isMock };
+}
+
+// 공고 단건 조회 (#193: 상세 페이지 직접 진입·공유 링크). 없으면 null.
+export async function loadAnnouncementById(id: string): Promise<{ announcement: Announcement | null; isMock: boolean }> {
+  const apiData = /^\d+$/.test(id) ? await fetchAnnouncementsFromAPI(undefined, { houseManageNo: id }) : [];
+  const isMock = apiData.length === 0;
+  const source = isMock ? MOCK_ANNOUNCEMENTS : apiData;
+  const found = source.find((a) => a.id === id);
+  if (!found) return { announcement: null, isMock };
+  if (found.status) return { announcement: found, isMock };
+  const computed = getSubscriptionStatus(found.subscriptionStartDate, found.subscriptionEndDate);
+  return { announcement: { ...found, status: computed === '일정미정' ? undefined : computed }, isMock };
 }
