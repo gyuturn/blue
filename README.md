@@ -145,22 +145,57 @@ flowchart LR
 
 ### 최종 소프트웨어 아키텍처
 
-**한 개의 Next.js 앱 안에 4개 레이어**가 있고, 의존은 위 → 아래로만 흐릅니다.
+어떤 기술로, 어디서 돌고, 데이터는 어디에 두는지 한눈에 보는 그림입니다.
 
 ```mermaid
 flowchart TB
-    L1["<b>① Presentation</b><br/>app/**/page.tsx · components/ · hooks/<br/>Server Component(홈·탈퇴·가이드·약관) + Client Component(계산기·결과·공고·동의)"]
-    L2["<b>② API / BFF</b><br/>app/api/**/route.ts · middleware.ts<br/>인증 확인 · 입력 검증 · Cache-Control 지정"]
-    L3["<b>③ Domain</b><br/>lib/calculator · competitionHistory · marketPrice · lawdCode · regions<br/>외부 I/O 없는 순수 함수 — tests/*.test.ts 로 검증"]
-    L4["<b>④ Integration</b><br/>lib/announcements · competitionApi · applyhomeDetail · rtms · geocode<br/>lib/auth/* · lib/db/*  (외부 I/O · API 키 사용, server-only 가드는 없음)"]
-    EXT[("외부 API · Supabase Postgres")]
+    subgraph CLIENT["💻 Client — 브라우저 / PWA"]
+        WEB["<b>React 19 · TypeScript</b><br/>Tailwind CSS v4 · Pretendard"]
+        MAP["Kakao Maps JS SDK"]
+        STORE[("Cookie · local/sessionStorage")]
+    end
 
-    L1 -- "fetch /api/*" --> L2
-    L1 -- "직접 import (순수 계산)" --> L3
-    L2 --> L3
-    L2 --> L4
-    L4 --> EXT
+    subgraph VERCEL["▲ Vercel — Hosting"]
+        CDN["Edge Network / CDN"]
+        MW["Edge Middleware<br/>토큰 자동 갱신"]
+        NEXT["<b>Next.js 16 App Router</b><br/>Server Components · Route Handlers /api/*"]
+        CACHE[("Next Data Cache")]
+    end
+
+    subgraph BACK["Backend Services"]
+        PG[("<b>Supabase PostgreSQL</b><br/>Drizzle ORM · postgres.js<br/>가점 이력 · 즐겨찾기")]
+        KAKAO["<b>Kakao OAuth 2.0</b><br/>로그인 · 토큰 · 연결 해제"]
+        EXT["<b>외부 데이터 API</b><br/>공공데이터포털 odcloud (공고·경쟁률)<br/>국토부 실거래가 · Kakao Local · 청약홈"]
+    end
+
+    subgraph DEVOPS["⚙️ CI/CD"]
+        GH["GitHub"] --> CI["Actions CI<br/>build · lint"] --> CD["Actions CD<br/>Vercel CLI"]
+    end
+
+    WEB --- STORE
+    WEB --> MAP
+    WEB -- HTTPS --> CDN --> MW --> NEXT
+    NEXT <--> CACHE
+    NEXT --> PG
+    NEXT --> KAKAO
+    CACHE --> EXT
+    CD -- 배포 --> VERCEL
 ```
+
+| 영역 | 기술 | 역할 |
+|---|---|---|
+| Frontend | Next.js 16 (App Router) · React 19 · TypeScript | 화면, 가점 계산(브라우저에서 실행) |
+| Styling | Tailwind CSS v4 · Pretendard | 디자인 시스템 |
+| Backend | Next.js Route Handlers · Edge Middleware | `/api/*` API, 외부 API 키 보관, 토큰 갱신 |
+| Database | Supabase PostgreSQL · Drizzle ORM · postgres.js | 가점 이력 · 즐겨찾기 저장 |
+| 인증 | Kakao OAuth 2.0 + httpOnly 쿠키 | 로그인 · 세션 |
+| 외부 데이터 | 공공데이터포털(odcloud, 국토부 RTMS) · Kakao Local/Maps · 청약홈 | 공고 · 경쟁률 · 실거래가 · 지도 |
+| 캐시 | Next Data Cache · Vercel CDN | 외부 API 호출 최소화 |
+| 호스팅 | Vercel (Serverless + Edge) | 운영 배포 |
+| CI/CD | GitHub Actions (`ci.yml`, `cd.yml`) | PR 빌드·린트 검사 → main 머지 시 자동 배포 |
+| 앱 | PWA (`manifest.ts`, `sw.js`) | 홈 화면 설치 |
+
+**주요 설계 결정**
 
 | 관점 | 결정 | 근거 / 위치 |
 |---|---|---|
@@ -215,10 +250,6 @@ npm test                     # 단위 테스트 (Node 22.6+ 필요)
 
 필요한 환경변수: `DATABASE_URL`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `PUBLIC_DATA_API_KEY`
 (선택: `RTMS_API_KEY`, `KAKAO_REST_API_KEY`, `NEXT_PUBLIC_KAKAO_JS_KEY`) — 키가 없어도 Mock 데이터로 화면은 뜹니다.
-
-## 기술 스택
-
-Next.js 16 (App Router, TypeScript) · React 19 · Tailwind CSS v4 · Supabase Postgres + Drizzle ORM · Kakao OAuth · GitHub Actions + Vercel
 
 ## 문서
 
