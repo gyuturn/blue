@@ -1,4 +1,4 @@
-import { scrubEvent } from './sentryScrub';
+import { scrubBreadcrumb, scrubEvent } from './sentryScrub';
 
 /**
  * 서버·edge·클라이언트 공통 Sentry 옵션 (#166).
@@ -16,4 +16,5 @@ export const sentryBaseOptions = {
   sendDefaultPii: false,
   beforeSend: scrubEvent,
   beforeSendTransaction: scrubEvent,
+  beforeBreadcrumb: scrubBreadcrumb,
 };

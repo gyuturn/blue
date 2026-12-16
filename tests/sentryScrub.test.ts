@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrubEvent, scrubHeaders, scrubQueryString, scrubUrl } from '../lib/sentryScrub.ts';
+import { scrubBreadcrumb, scrubEvent, scrubHeaders, scrubQueryString, scrubUrl } from '../lib/sentryScrub.ts';
 
 test('request의 cookies를 제거한다', () => {
   const event = scrubEvent({
@@ -66,10 +66,54 @@ test('카카오 OAuth 콜백 URL의 code·state 값을 가린다', () => {
 test('민감하지 않은 쿼리는 유지한다', () => {
   assert.equal(scrubQueryString('?region=서울&page=2'), '?region=서울&page=2');
   assert.equal(scrubUrl('https://example.com/announcements'), 'https://example.com/announcements');
-  assert.equal(scrubQueryString('returnTo=%2Fresult&Access_Token=t'), 'returnTo=%2Fresult&Access_Token=[Filtered]');
+  assert.equal(scrubQueryString('utm_source=kakao&Access_Token=t'), 'utm_source=kakao&Access_Token=[Filtered]');
 });
 
 test('객체 형태 query_string은 제거한다', () => {
   const event = scrubEvent({ request: { query_string: { code: 'abc' } } });
   assert.equal(event.request?.query_string, undefined);
+});
+
+const RESULT_DATA = encodeURIComponent(JSON.stringify({ birthDate: '1990-03', marriageDate: '2020-05' }));
+
+test('결과 페이지 ?data=(생년월일·혼인일)는 허용 목록 밖이라 가린다', () => {
+  const event = scrubEvent({
+    request: { url: `https://example.com/result?data=${RESULT_DATA}`, query_string: `data=${RESULT_DATA}` },
+  });
+  assert.equal(event.request?.url, 'https://example.com/result?data=[Filtered]');
+  assert.equal(event.request?.query_string, 'data=[Filtered]');
+});
+
+test('breadcrumbs의 navigation·fetch URL과 공공데이터 serviceKey를 가린다', () => {
+  const event = scrubEvent({
+    breadcrumbs: [
+      { category: 'navigation', data: { from: '/calculator', to: `/result?data=${RESULT_DATA}` } },
+      { category: 'fetch', data: { url: 'https://apis.data.go.kr/x/getList?serviceKey=SECRET&pageNo=1', 'http.query': '?serviceKey=SECRET' } },
+      { category: 'console', message: '왜 안 되지?' },
+    ],
+  });
+  const crumbs = event.breadcrumbs as Array<{ data?: Record<string, string>; message?: string }>;
+  assert.equal(crumbs[0].data?.to, '/result?data=[Filtered]');
+  assert.equal(crumbs[1].data?.url, 'https://apis.data.go.kr/x/getList?serviceKey=[Filtered]&pageNo=[Filtered]');
+  assert.equal(crumbs[1].data?.['http.query'], '?serviceKey=[Filtered]');
+  assert.equal(crumbs[2].message, '왜 안 되지?');
+  assert.ok(!JSON.stringify(event).includes('SECRET'));
+  assert.ok(!JSON.stringify(event).includes('1990'));
+});
+
+test('트랜잭션 이름·스팬·trace 컨텍스트의 URL 쿼리를 가린다', () => {
+  const event = scrubEvent({
+    transaction: `GET /result?data=${RESULT_DATA}`,
+    spans: [{ description: 'GET https://apis.data.go.kr/a?serviceKey=SECRET', data: { 'url.full': 'https://apis.data.go.kr/a?serviceKey=SECRET', 'http.target': `/result?data=${RESULT_DATA}` } }],
+    contexts: { trace: { data: { 'http.query': `data=${RESULT_DATA}` } } },
+  });
+  assert.equal(event.transaction, 'GET /result?data=[Filtered]');
+  const json = JSON.stringify(event);
+  assert.ok(!json.includes('SECRET'));
+  assert.ok(!json.includes('1990'));
+});
+
+test('beforeBreadcrumb 단계에서도 좌표 쿼리를 가린다', () => {
+  const crumb = scrubBreadcrumb({ category: 'fetch', data: { url: '/api/announcements/user-region?x=127.02&y=37.49' } });
+  assert.equal((crumb.data as { url: string }).url, '/api/announcements/user-region?x=[Filtered]&y=[Filtered]');
 });
