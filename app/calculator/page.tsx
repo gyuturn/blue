@@ -15,6 +15,7 @@ import {
 import { resultUrl } from '@/lib/scoreStorage';
 import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
+import { CALCULATOR_STEP_IDS, track } from '@/lib/analytics';
 
 const REGIONS = [
   '서울특별시',
@@ -39,6 +40,8 @@ const REGIONS = [
 const STEP_LABELS = ['집', '결혼', '가족', '청약통장', '사는 곳', '자녀'];
 
 const TOTAL_STEPS = STEP_LABELS.length;
+// 분석 이벤트용 단계 식별자 — STEP_LABELS와 같은 순서 (#167)
+const STEP_IDS = CALCULATOR_STEP_IDS;
 
 const defaultInput: EligibilityInput = {
   isHomeless: true,
@@ -65,6 +68,14 @@ export default function CalculatorPage() {
 
   const score = useMemo(() => calculateTotalScore(input), [input]);
 
+  // 계산기 진입 1회 (#167) — StrictMode 이중 실행에도 한 번만
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    track('calculator_started');
+  }, []);
+
   // 단계가 바뀌면 새 질문으로 초점을 옮겨 스크린리더가 질문을 읽게 한다 (첫 진입은 제외)
   const stepChangedRef = useRef(false);
   useEffect(() => {
@@ -90,6 +101,8 @@ export default function CalculatorPage() {
   };
 
   const handleNext = () => {
+    const stepId = STEP_IDS[step - 1];
+    if (stepId) track('calculator_step_completed', { step: stepId });
     if (step < TOTAL_STEPS) {
       setStep((s) => s + 1);
       window.scrollTo({ top: 0 });

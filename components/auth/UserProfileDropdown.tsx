@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import type { SessionUser } from '@/types/auth';
 import { clearAccountDeviceData } from '@/lib/deviceStorage';
+import { resetAnalytics } from '@/lib/analytics';
 
 interface Props {
   user: SessionUser;
@@ -29,6 +30,8 @@ export default function UserProfileDropdown({ user }: Props) {
     try {
       clearAccountDeviceData();
     } catch {}
+    // 분석 익명 id를 새로 발급해 같은 기기의 다음 사용자와 섞이지 않게 한다 (#167)
+    resetAnalytics();
     window.location.reload();
   };
 

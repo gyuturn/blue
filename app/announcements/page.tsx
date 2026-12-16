@@ -10,6 +10,7 @@ import { ANNOUNCEMENT_LOOKBACK_DAYS, getDday, getDdayBadgeStyle } from '@/lib/an
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import type { AnnouncementDetail } from '@/types';
 import { useFavorites } from '@/hooks/useFavorites';
+import { track } from '@/lib/analytics';
 import type { SessionUser } from '@/types/auth';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
@@ -84,6 +85,12 @@ export default function AnnouncementsPage() {
   const [scoreFromDB, setScoreFromDB] = useState(false);
   // 점수가 저장된 사용자에게는 메인(/)이 곧 이 화면이라 "홈으로"가 제자리로 돌아온다 (#111, #117)
   const showHomeButton = !scoreData;
+
+  // 공고 상세(바텀시트) 열기 — 목록·지도 모두 여기로 연다 (#167)
+  const openDetail = (announcement: Announcement) => {
+    setSelectedAnnouncement(announcement);
+    track('announcement_detail_viewed');
+  };
 
   const authReady = sessionUser !== undefined;
   // 비로그인은 공고 조회만 — 즐겨찾기 UI를 숨긴다 (#175)
@@ -161,6 +168,8 @@ export default function AnnouncementsPage() {
         if (cancelled) return;
         setAnnouncements(json.data ?? []);
         setIsMock(json.isMock ?? false);
+        // 지역별 공고 목록 조회 (#167) — 취소된(늦게 온·StrictMode) 요청은 세지 않는다
+        track('announcement_viewed', { region: selectedRegion });
       } catch {
         if (!cancelled) {
           setAnnouncements([]);
@@ -513,7 +522,7 @@ export default function AnnouncementsPage() {
             key={selectedRegion}
             region={selectedRegion}
             announcements={baseAnnouncements}
-            onOpenDetail={setSelectedAnnouncement}
+            onOpenDetail={openDetail}
             userPosition={userPosition}
             centerOnUser={selectedRegion === ALL_REGION || selectedRegion === userRegion}
           />
@@ -583,7 +592,7 @@ export default function AnnouncementsPage() {
                 key={item.id}
                 announcement={item}
                 scoreData={scoreData}
-                onSelect={setSelectedAnnouncement}
+                onSelect={openDetail}
                 isFavorite={favoriteIds.includes(item.id)}
                 onToggleFavorite={isLoggedIn ? toggleFavorite : undefined}
               />
