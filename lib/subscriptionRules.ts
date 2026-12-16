@@ -6,6 +6,10 @@
 
 const CAPITAL_AREA = ['서울특별시', '인천광역시', '경기도'];
 
+/** 경기 투기과열지구 안내 (2026.11 기준) */
+const GYEONGGI_REGULATED_NOTE =
+  '수원(장안·팔달·영통)·성남(수정·중원·분당)·안양 동안·과천·용인(수지·기흥)·광명·하남·의왕·화성 동탄구·구리는 투기과열지구라 24번이 필요해요';
+
 /** 수도권 여부. 지역 미입력이면 null */
 export function isCapitalArea(region: string): boolean | null {
   if (!region) return null;
@@ -15,7 +19,10 @@ export function isCapitalArea(region: string): boolean | null {
 /**
  * 공공분양(국민주택) 1순위 납입 횟수 안내
  * - 투기과열지구·청약과열지역 24회, 그 밖의 수도권 12회(시·도지사가 24회까지), 수도권 밖 6회(12회까지)
- * - 서울은 2025.10 대책 이후 전역이 규제지역이라 24회가 필요할 수 있다(규제지역 목록은 수시로 바뀜)
+ * - 투기과열지구 (2026.11 기준, 지정·해제 시 아래 상수와 문구를 함께 고칠 것)
+ *   서울 25개 구 전역, 경기 15곳(수원 장안·팔달·영통, 성남 수정·중원·분당, 안양 동안, 과천,
+ *   용인 수지·기흥, 광명, 하남, 의왕, 화성 동탄구, 구리)
+ * - 입력 지역은 시·도 단위라 경기는 시·군·구별로 나눌 수 없어 안내로 처리한다
  * - 민영주택 1순위는 납입 횟수 대신 예치금을 본다
  */
 export function getFirstPriorityPaymentHint(count: number, region: string): string {
@@ -28,7 +35,11 @@ export function getFirstPriorityPaymentHint(count: number, region: string): stri
   }
   if (capital) {
     if (region === '서울특별시') {
-      return '서울은 대부분 규제지역이라 공공분양 1순위에 24번이 필요할 수 있어요 (그 밖의 수도권은 12번)';
+      return '서울은 전역이 투기과열지구라 공공분양 1순위에 24번이 필요해요';
+    }
+    if (region === '경기도') {
+      if (count >= 12) return `경기 공공분양 1순위 횟수(12번)를 채웠어요. 단, ${GYEONGGI_REGULATED_NOTE}`;
+      return `경기 공공분양 1순위는 12번 이상 내야 해요. ${GYEONGGI_REGULATED_NOTE}`;
     }
     if (count >= 12) return '수도권 공공분양 1순위 횟수(12번)를 채웠어요. 투기과열지구 등 규제지역은 24번이 필요해요';
     return '수도권 공공분양 1순위는 12번 이상 내야 해요 (투기과열지구 등 규제지역은 24번)';
