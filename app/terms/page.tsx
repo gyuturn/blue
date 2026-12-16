@@ -6,7 +6,8 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
-  const lastUpdated = '2026년 11월 1일';
+  const effectiveDate = '2026년 12월 16일';
+  const lastUpdated = '2026년 12월 16일';
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -18,7 +19,9 @@ export default function TermsPage() {
         </div>
 
         <h1 className="text-2xl font-bold text-gray-900 mb-2">이용약관</h1>
-        <p className="text-sm text-gray-400 mb-8">최종 수정일: {lastUpdated}</p>
+        <p className="text-sm text-gray-400 mb-8">
+          시행일: {effectiveDate} · 최종 수정일: {lastUpdated}
+        </p>
 
         <div className="space-y-8 text-sm text-gray-700 leading-relaxed">
 
@@ -113,6 +116,30 @@ export default function TermsPage() {
               본 약관은 대한민국 법률에 따라 해석되며, 서비스 이용과 관련한 분쟁은
               관련 법령에 따른 절차에 의해 해결합니다.
             </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-bold text-gray-900 mb-3">제8조 (문의)</h2>
+            <p className="text-gray-600">
+              서비스 이용 관련 문의는 아래 GitHub 이슈로 접수해 주세요.
+            </p>
+            <a
+              href="https://github.com/gyuturn/blue/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 text-sm underline"
+            >
+              github.com/gyuturn/blue/issues
+            </a>
+            <p className="text-gray-500 text-xs mt-3">
+              GitHub 이슈는 누구나 볼 수 있는 공개 게시판이니 개인정보는 적지 말아 주세요.
+              이메일 문의처는 정해지는 대로 이 약관에 추가하고 알려 드립니다.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-bold text-gray-900 mb-3">부칙</h2>
+            <p className="text-gray-600">본 약관은 {effectiveDate}부터 시행합니다.</p>
           </section>
 
         </div>
