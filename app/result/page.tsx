@@ -245,7 +245,8 @@ function ResultView({
   ];
 
   return (
-    <main className="min-h-screen bg-white">
+    // ph-no-capture: 세션 녹화에서 결과 화면 전체를 제외한다 (정확한 점수·생년·혼인 기간 텍스트 보호, #167)
+    <main className="ph-no-capture min-h-screen bg-white">
       <div className="max-w-md mx-auto px-5 pt-4">
         <button
           onClick={onRecalculate}

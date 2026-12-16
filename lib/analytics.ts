@@ -30,7 +30,10 @@ interface AnalyticsEvents {
 export type AnalyticsEventName = keyof AnalyticsEvents;
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// Vercel Preview 배포도 NODE_ENV는 production이므로 VERCEL_ENV(클라이언트용 NEXT_PUBLIC_)를 먼저 본다
+const IS_PRODUCTION = process.env.NEXT_PUBLIC_VERCEL_ENV
+  ? process.env.NEXT_PUBLIC_VERCEL_ENV === 'production'
+  : process.env.NODE_ENV === 'production';
 
 let initialized = false;
 
@@ -49,6 +52,10 @@ function ensureInit(): boolean {
     capture_pageview: false, // App Router 라우트 변경은 PostHogPageView가 직접 보낸다
     capture_pageleave: true,
     autocapture: false, // 직접 정의한 핵심 이벤트만 보낸다
+    // 히트맵·데드클릭·웹 바이탈은 원격 설정으로 켜질 수 있고, 원문 URL(?data=)을 중첩 속성에 담아 before_send를 우회한다
+    enable_heatmaps: false,
+    capture_dead_clicks: false,
+    capture_performance: false,
     session_recording: {
       maskAllInputs: true,
       // 녹화에 네트워크 요청이 포함되더라도 URL 쿼리(계산 입력값 등)는 지운다
