@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import type { Announcement, StoredScoreData } from '@/types';
-import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
+import { ANNOUNCEMENT_LOOKBACK_DAYS, getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import type { AnnouncementDetail } from '@/types';
 import { useFavorites } from '@/hooks/useFavorites';
@@ -594,7 +594,7 @@ export default function AnnouncementsPage() {
         {/* Total count */}
         {!loading && activeTab !== 'map' && filteredAnnouncements.length > 0 && (
           <p className="text-xs text-gray-400 text-center mt-4">
-            총 {filteredAnnouncements.length}건의 공고
+            총 {filteredAnnouncements.length}건의 공고 · 최근 {ANNOUNCEMENT_LOOKBACK_DAYS}일 모집공고 기준
           </p>
         )}
 
