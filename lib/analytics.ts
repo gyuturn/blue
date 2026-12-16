@@ -73,15 +73,28 @@ function ensureInit(): boolean {
 }
 
 export function initAnalytics(): void {
-  ensureInit();
+  try {
+    ensureInit();
+  } catch {
+    // 분석 초기화 실패가 서비스 화면을 막지 않게 한다
+  }
+}
+
+// 분석 호출은 어떤 경우에도 예외를 밖으로 던지지 않는다 (저장·즐겨찾기 흐름의 롤백을 일으키지 않도록)
+function safely(fn: () => void): void {
+  try {
+    if (!ensureInit()) return;
+    fn();
+  } catch {
+    // 무시
+  }
 }
 
 export function track<E extends AnalyticsEventName>(
   event: E,
   ...args: AnalyticsEvents[E] extends undefined ? [] : [AnalyticsEvents[E]]
 ): void {
-  if (!ensureInit()) return;
-  posthog.capture(event, args[0]);
+  safely(() => posthog.capture(event, args[0]));
 }
 
 export function trackResultViewed(totalScore: number): void {
@@ -90,14 +103,14 @@ export function trackResultViewed(totalScore: number): void {
 
 // App Router 페이지뷰 — URL은 before_send에서 다시 한 번 정리된다
 export function trackPageview(url: string): void {
-  if (!ensureInit()) return;
-  posthog.capture('$pageview', { $current_url: sanitizeUrl(url) });
+  safely(() => posthog.capture('$pageview', { $current_url: sanitizeUrl(url) }));
 }
 
 // 로그인 사용자 식별 — 카카오 회원번호를 SHA-256 해시로만 보낸다. 닉네임·프로필·이메일·person 속성은 보내지 않는다
 export async function identifyUser(userId: string): Promise<void> {
-  if (!ensureInit() || !userId) return;
+  if (!userId) return;
   try {
+    if (!ensureInit()) return;
     const distinctId = await hashUserId(userId);
     if (posthog.get_distinct_id() !== distinctId) posthog.identify(distinctId);
   } catch {
@@ -107,6 +120,5 @@ export async function identifyUser(userId: string): Promise<void> {
 
 // 로그아웃·탈퇴 시 익명 id를 새로 발급해 다음 사용자와 섞이지 않게 한다
 export function resetAnalytics(): void {
-  if (!ensureInit()) return;
-  posthog.reset();
+  safely(() => posthog.reset());
 }
