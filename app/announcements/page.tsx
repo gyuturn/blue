@@ -876,7 +876,7 @@ function AnnouncementDetail({
           )}
           <InfoRow label="주택 유형" value={announcement.houseType} />
           {announcement.totalHouseholds !== undefined && (
-            <InfoRow label="총 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
+            <InfoRow label="총 공급 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
           )}
         </div>
       ) : (
@@ -884,7 +884,18 @@ function AnnouncementDetail({
           {/* 기본 정보 */}
           <div className="bg-gray-50 rounded-xl p-4 space-y-3 mb-4">
             <SectionLabel>기본 정보</SectionLabel>
-            {detail.totalSupply && <InfoRow label="공급 규모" value={detail.totalSupply} />}
+            {/* 목록 카드와 같은 값 (#191). 주택형별 세대수와 헷갈리지 않게 '총 공급 세대수'로 표기 */}
+            {announcement.houseType && <InfoRow label="주택 유형" value={announcement.houseType} />}
+            {announcement.region && <InfoRow label="지역" value={announcement.region} />}
+            {announcement.totalHouseholds !== undefined ? (
+              <InfoRow label="총 공급 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
+            ) : (
+              detail.totalSupply && <InfoRow label="총 공급 세대수" value={detail.totalSupply} />
+            )}
+            {announcement.totalHouseholds !== undefined && detail.totalSupply &&
+              detail.totalSupply.replace(/\D/g, '') !== String(announcement.totalHouseholds) && (
+                <InfoRow label="공급 규모" value={detail.totalSupply} />
+              )}
             {detail.constructor && <InfoRow label="시공사" value={detail.constructor} />}
             {detail.operator && <InfoRow label="시행사" value={detail.operator} />}
             {detail.moveInDate && <InfoRow label="입주 예정" value={detail.moveInDate} highlight />}
@@ -922,7 +933,7 @@ function AnnouncementDetail({
                     <p className="text-xs font-semibold text-gray-800 mb-1">{u.type}</p>
                     {areaText && <p className="text-xs text-gray-500 mb-1">{areaText}</p>}
                     <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-600">
-                      <span>세대수 <span className="font-medium text-gray-800">{u.totalCount || '-'}</span></span>
+                      <span>공급 세대 <span className="font-medium text-gray-800">{u.totalCount || '-'}</span></span>
                       <span>분양가 <span className="font-medium text-gray-800">{u.price ? formatPriceKorean(u.price) : '-'}</span></span>
                     </div>
                     {area !== null && market.status !== 'off' && (
