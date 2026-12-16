@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { resolveReturnTo } from '@/lib/auth/returnTo';
 
 export default function AgreePage() {
-  const router = useRouter();
   const [allAgreed, setAllAgreed] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
@@ -40,7 +38,9 @@ export default function AgreePage() {
     } catch {
       // 네트워크 오류여도 기존처럼 홈으로 보낸다
     }
-    router.replace(redirectTo);
+    // 전체 페이지 이동: 새 약관 동의 쿠키로 서버 게이트를 다시 거치고,
+    // 이전에 prefetch된 Router Cache(예: /agree로 보내던 /calculator)를 쓰지 않는다
+    window.location.replace(redirectTo);
   };
 
   return (
