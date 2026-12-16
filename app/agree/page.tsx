@@ -30,7 +30,10 @@ export default function AgreePage() {
     // 로그인을 시작한 화면으로 돌아간다 (#182) — 서버가 검증한 경로를 한 번 더 검증한다
     let redirectTo = '/';
     try {
-      const res = await fetch('/api/auth/agree', { method: 'POST' });
+      // 게이트에서 왔으면 `?returnTo=`로 돌아갈 경로가 넘어온다 (서버에서 다시 검증)
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+      const query = returnTo ? `?redirect=${encodeURIComponent(returnTo)}` : '';
+      const res = await fetch(`/api/auth/agree${query}`, { method: 'POST' });
       if (res.ok) {
         const body: { redirectTo?: string } = await res.json();
         redirectTo = resolveReturnTo(body.redirectTo);

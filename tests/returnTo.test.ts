@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RETURN_TO_MAX_LENGTH,
+  agreeHref,
   kakaoLoginHref,
   resolveReturnTo,
   returnToFromReferer,
@@ -115,4 +116,20 @@ test('kakaoLoginHref는 검증된 경로만 인코딩해 붙인다', () => {
   assert.equal(kakaoLoginHref('/result?a=1&b=2'), '/api/auth/kakao?returnTo=%2Fresult%3Fa%3D1%26b%3D2');
   assert.equal(kakaoLoginHref('//evil.com'), '/api/auth/kakao');
   assert.equal(kakaoLoginHref(null), '/api/auth/kakao');
+});
+
+test('인코딩·구분자로 감싼 /api, /agree도 거부한다', () => {
+  for (const v of ['/%61pi/x', '/%61gree', '/agree;x', '/agree%2f', '/AGREE', '/api;x', '/%E0%A4%A']) {
+    assert.equal(sanitizeReturnTo(v), null, v);
+  }
+  // 이름만 비슷한 화면은 허용한다
+  assert.equal(sanitizeReturnTo('/agreement'), '/agreement');
+  assert.equal(sanitizeReturnTo('/apis'), '/apis');
+});
+
+test('동의 화면 주소에 복귀 경로를 붙인다', () => {
+  assert.equal(agreeHref('/calculator'), '/agree?returnTo=%2Fcalculator');
+  assert.equal(agreeHref('/announcements?region=x'), '/agree?returnTo=%2Fannouncements%3Fregion%3Dx');
+  assert.equal(agreeHref('//evil.com'), '/agree');
+  assert.equal(agreeHref(null), '/agree');
 });

@@ -13,14 +13,15 @@ const PARSE_BASE = 'http://return-to.invalid';
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 
 function isBlockedPath(pathname: string): boolean {
-  const lower = pathname.toLowerCase();
-  // API는 화면이 아니고, /agree로 돌아가면 동의 화면이 반복된다
-  return (
-    lower === '/api' ||
-    lower.startsWith('/api/') ||
-    lower === '/agree' ||
-    lower.startsWith('/agree/')
-  );
+  // `/%61pi`처럼 인코딩해도 같은 경로로 라우팅되므로 디코딩한 뒤 비교한다
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return true; // 잘못된 인코딩은 거부
+  }
+  // API는 화면이 아니고, /agree로 돌아가면 동의 화면이 반복된다 (`/agree;x`, `/agree/` 포함)
+  return /^\/(api|agree)(?:[\/;]|$)/i.test(decoded);
 }
 
 /**
@@ -75,6 +76,12 @@ export function returnToFromReferer(referer: string | null | undefined, origin: 
   }
   if (url.origin !== origin) return null;
   return sanitizeReturnTo(url.pathname + url.search);
+}
+
+/** 약관 동의 화면 주소 — 동의 후 돌아갈 경로를 함께 넘긴다 */
+export function agreeHref(returnTo?: string | null): string {
+  const safe = sanitizeReturnTo(returnTo);
+  return safe ? `/agree?returnTo=${encodeURIComponent(safe)}` : '/agree';
 }
 
 /** 로그인 링크 주소. 현재 경로가 유효하지 않으면 returnTo 없이 보낸다. */
