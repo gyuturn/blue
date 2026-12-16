@@ -5,6 +5,7 @@ import "./globals.css";
 import Header from "@/components/layout/Header";
 import ServiceWorkerRegister from "@/components/layout/ServiceWorkerRegister";
 import LegacyStorageCleanup from "@/components/layout/LegacyStorageCleanup";
+import PostHogProvider from "@/components/analytics/PostHogProvider";
 
 export const metadata: Metadata = {
   title: {
@@ -46,10 +47,12 @@ export default function RootLayout({
       <body
         className="font-sans antialiased"
       >
-        <ServiceWorkerRegister />
-        <LegacyStorageCleanup />
-        <Header />
-        {children}
+        <PostHogProvider>
+          <ServiceWorkerRegister />
+          <LegacyStorageCleanup />
+          <Header />
+          {children}
+        </PostHogProvider>
       </body>
     </html>
   );

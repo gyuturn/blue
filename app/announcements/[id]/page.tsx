@@ -8,6 +8,7 @@ import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { track } from '@/lib/analytics';
 
 type LoadState = 'loading' | 'ready' | 'notFound' | 'error';
 
@@ -42,6 +43,8 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
         const found = (json.data ?? []).find((a) => a.id === id) ?? null;
         setAnnouncement(found);
         setLoadState(found ? 'ready' : 'notFound');
+        // 공유 링크·직접 진입으로 상세를 본 경우 (#167)
+        if (found) track('announcement_detail_viewed');
       })
       .catch(() => {
         if (!cancelled) setLoadState('error');

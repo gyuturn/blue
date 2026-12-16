@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import Disclaimer from '@/components/Disclaimer';
@@ -15,6 +15,7 @@ import {
 } from '@/lib/scoreStorage';
 import { saveScoreToAccount } from '@/lib/scoreSync';
 import { checkDeposit } from '@/lib/subscriptionRules';
+import { track, trackResultViewed } from '@/lib/analytics';
 import type { EligibilityInput, ScoreResult, SpecialSupplyEligibility, StoredScoreData } from '@/types';
 import type { SessionUser } from '@/types/auth';
 
@@ -68,6 +69,16 @@ function ResultContent() {
     } catch {}
   }, [data, router]);
 
+  // 결과 확인 (#167) — 같은 결과(data 파라미터)에 대해 한 번만, 점수는 10점 구간으로만 보낸다
+  const viewedDataRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const key = searchParams.get('data');
+    if (viewedDataRef.current === key) return;
+    viewedDataRef.current = key;
+    trackResultViewed(data.scoreResult.totalScore);
+  }, [data, searchParams]);
+
   // 화면에 들어온 뒤 로그인이 만료됐으면 저장하지 못했다고 알려 다시 로그인하게 한다
   const sessionExpired = sessionUser === null && !!data && !fromSaved && data.storable;
 
@@ -75,7 +86,9 @@ function ResultContent() {
     if (!data || fromSaved || !data.storable || sessionUser === undefined || sessionUser === null) return;
     let cancelled = false;
     saveScoreToAccount(scorePostBody(data.input)).then((outcome) => {
-      if (!cancelled) setSaveStatus(outcome);
+      if (cancelled) return;
+      setSaveStatus(outcome);
+      if (outcome === 'saved') track('score_saved');
     });
     return () => {
       cancelled = true;
@@ -232,7 +245,8 @@ function ResultView({
   ];
 
   return (
-    <main className="min-h-screen bg-white">
+    // ph-no-capture: 세션 녹화에서 결과 화면 전체를 제외한다 (정확한 점수·생년·혼인 기간 텍스트 보호, #167)
+    <main className="ph-no-capture min-h-screen bg-white">
       <div className="max-w-md mx-auto px-5 pt-4">
         <button
           onClick={onRecalculate}

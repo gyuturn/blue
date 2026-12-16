@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Announcement } from '@/types';
 import { agreeHref } from '@/lib/auth/returnTo';
+import { track } from '@/lib/analytics';
 
 // 즐겨찾기는 로그인 사용자만 쓴다 — 비로그인은 빈 목록, 토글은 무시한다 (#175)
 // 4xx·5xx도 실패로 보고 낙관적 변경을 되돌린다. 약관 미동의(403, #181)면 동의 화면으로 보낸다
@@ -64,7 +65,10 @@ export function useFavorites(isLoggedIn: boolean | null) {
           body: JSON.stringify({ houseManageNo, complexName, region }),
         })
           .then(checkResponse)
-          .then((r) => r.json())
+          .then((r) => {
+            track('favorite_added'); // 서버 저장이 성공했을 때만 (#167)
+            return r.json();
+          })
           .then((json) => {
             if (json.data?.id) {
               setFavoriteMap((prev) => ({ ...prev, [houseManageNo]: json.data.id }));
