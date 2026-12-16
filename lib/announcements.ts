@@ -86,95 +86,198 @@ export function resolveRegionParam(region: string): string {
   return REGION_MAP[region] ?? region;
 }
 
-// 공공데이터 API 호출 (서버에서만 사용)
-export async function fetchAnnouncementsFromAPI(
+// 목록 조회 범위 (#200)
+// 청약홈 분양정보 API는 2020년 이후 전체 공고를 갖고 있어 한 번에 다 가져올 수 없다.
+// 모집공고일 기준 최근 N일 공고를 페이지를 넘겨 가며 빠짐없이 가져온다.
+// 60일: 공고 → 접수 시작이 보통 1~2주라 접수예정·접수중 공고와 최근 마감 공고까지 포함된다.
+export const ANNOUNCEMENT_LOOKBACK_DAYS = 60;
+export const ANNOUNCEMENT_PAGE_SIZE = 100;
+// API 조건이 무시되는 등 예상 밖으로 많을 때를 위한 안전 상한 (최대 500건)
+export const ANNOUNCEMENT_MAX_PAGES = 5;
+
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 조회 시작일 (한국 시간 기준 오늘 - N일, YYYY-MM-DD)
+export function getLookbackStartDate(now: Date = new Date(), days: number = ANNOUNCEMENT_LOOKBACK_DAYS): string {
+  return new Date(now.getTime() + KST_OFFSET_MS - days * DAY_MS).toISOString().slice(0, 10);
+}
+
+// 첫 페이지 응답의 건수로 추가로 가져올 페이지 번호 목록 (2페이지부터, 상한 적용)
+export function getRemainingPages(
+  matchCount: number,
+  perPage: number = ANNOUNCEMENT_PAGE_SIZE,
+  maxPages: number = ANNOUNCEMENT_MAX_PAGES,
+): number[] {
+  if (!Number.isFinite(matchCount) || matchCount <= perPage) return [];
+  const last = Math.min(Math.ceil(matchCount / perPage), maxPages);
+  const pages: number[] = [];
+  for (let p = 2; p <= last; p++) pages.push(p);
+  return pages;
+}
+
+// 여러 페이지 결과 병합: 중복 공고 제거 → 조회 시작일 이전 공고 제외 → 모집공고일 최신순
+export function mergeAnnouncementPages(
+  pages: Record<string, string>[][],
+  fromDate: string,
+): Record<string, string>[] {
+  const seen = new Set<string>();
+  const merged: Record<string, string>[] = [];
+  for (const item of pages.flat()) {
+    const key = item.HOUSE_MANAGE_NO != null ? String(item.HOUSE_MANAGE_NO) : undefined;
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    // API가 기간 조건을 무시해도 범위 밖 공고가 섞이지 않도록 한 번 더 거른다 (날짜 없는 공고는 유지)
+    const date = item.RCRIT_PBLANC_DE ?? '';
+    if (date && date < fromDate) continue;
+    merged.push(item);
+  }
+  // 같은 날짜끼리는 API 순서를 유지 (Array.prototype.sort는 안정 정렬)
+  return merged.sort((a, b) => (b.RCRIT_PBLANC_DE ?? '').localeCompare(a.RCRIT_PBLANC_DE ?? ''));
+}
+
+type AnnouncementPage = { items: Record<string, string>[]; matchCount: number };
+
+async function fetchAnnouncementPage(
+  apiKey: string,
+  page: number,
+  fromDate: string,
   region?: string,
-  options: { houseManageNo?: string } = {},
-): Promise<Announcement[]> {
-  const apiKey = process.env.PUBLIC_DATA_API_KEY;
-  if (!apiKey) {
-    return [];
+  useDateCond = true,
+): Promise<AnnouncementPage | null> {
+  const baseUrl = 'https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail';
+
+  // serviceKey는 공공데이터포털 인코딩 키를 URL에 직접 삽입 (URLSearchParams 이중인코딩 방지)
+  const queryParams = new URLSearchParams({
+    page: String(page),
+    perPage: String(ANNOUNCEMENT_PAGE_SIZE),
+    returnType: 'JSON',
+  });
+  if (useDateCond) queryParams.append('cond[RCRIT_PBLANC_DE::GTE]', fromDate);
+  if (region) {
+    queryParams.append('cond[SUBSCRPT_AREA_CODE_NM::EQ]', resolveRegionParam(region));
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const response = await fetch(`${baseUrl}?serviceKey=${apiKey}&${queryParams.toString()}`, {
+    signal: AbortSignal.timeout(5000),
+    next: { revalidate: 3600 },
+  });
+
+  if (response.status === 429) {
+    console.error('[API] Rate limit exceeded');
+    return null;
+  }
+  if (!response.ok) {
+    console.error(`[API] Error: ${response.status} ${response.statusText} (page ${page})`);
+    return null;
+  }
+
+  const json = await response.json();
+  const items: Record<string, string>[] = json?.data ?? [];
+  // 조건 검색 시 matchCount가 조건에 맞는 전체 건수, totalCount는 데이터셋 전체 건수
+  const matchCount = Number(json?.matchCount ?? json?.totalCount ?? items.length);
+  return { items, matchCount: Number.isFinite(matchCount) ? matchCount : items.length };
+}
+
+// 공공데이터 API 호출 (서버에서만 사용)
+// null: 키 없음·API 실패 (→ 샘플 데이터), []: 정상 조회했지만 기간 내 공고 없음 (→ 빈 목록)
+export async function fetchAnnouncementsFromAPI(region?: string): Promise<Announcement[] | null> {
+  const apiKey = process.env.PUBLIC_DATA_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
 
   try {
-    const baseUrl =
-      'https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail';
-
-    // serviceKey는 공공데이터포털 인코딩 키를 URL에 직접 삽입 (URLSearchParams 이중인코딩 방지)
-    const queryParams = new URLSearchParams({
-      page: '1',
-      perPage: '20',
-      returnType: 'JSON',
-    });
-
-    if (region) {
-      const resolvedRegion = resolveRegionParam(region);
-      queryParams.append('cond[SUBSCRPT_AREA_CODE_NM::EQ]', resolvedRegion);
+    const fromDate = getLookbackStartDate();
+    let useDateCond = true;
+    let first = await fetchAnnouncementPage(apiKey, 1, fromDate, region);
+    if (!first) {
+      // 기간 조건이 거부되는 경우 대비: 조건 없이 재시도 (최신순 응답을 병합 단계에서 기간으로 거름)
+      useDateCond = false;
+      first = await fetchAnnouncementPage(apiKey, 1, fromDate, region, false);
     }
-    // 단건 조회 (#193): 전체 목록은 최신 20건뿐이라 공유 링크 공고가 빠질 수 있다
-    if (options.houseManageNo) {
-      queryParams.append('cond[HOUSE_MANAGE_NO::EQ]', options.houseManageNo);
-    }
+    if (!first) return null;
 
-    const url = `${baseUrl}?serviceKey=${apiKey}&${queryParams.toString()}`;
+    // 나머지 페이지는 병렬로. 일부 페이지가 실패하면 받은 만큼만 보여준다
+    const rest = await Promise.all(
+      getRemainingPages(first.matchCount).map((p) =>
+        fetchAnnouncementPage(apiKey, p, fromDate, region, useDateCond).catch((error) => {
+          console.error(`[API] page ${p} failed:`, error);
+          return null;
+        }),
+      ),
+    );
+    const items = mergeAnnouncementPages(
+      [first.items, ...rest.map((r) => r?.items ?? [])],
+      fromDate,
+    );
 
-    const response = await fetch(url, {
-      signal: controller.signal,
-      next: { revalidate: 3600 },
-    });
-
-    clearTimeout(timeoutId);
-
-    if (response.status === 429) {
-      console.error('[API] Rate limit exceeded');
-      return [];
-    }
-
-    if (!response.ok) {
-      console.error(`[API] Error: ${response.status} ${response.statusText}`);
-      return [];
-    }
-
-    const json = await response.json();
-    const items: Record<string, string>[] = json?.data ?? [];
-
-    const announcements = items.map((item, idx): Announcement => {
-      const startDate = formatDate(item.RCEPT_BGNDE ?? '');
-      const endDate = formatDate(item.RCEPT_ENDDE ?? '');
-      const status = getSubscriptionStatus(startDate, endDate);
-
-      return {
-        // API가 숫자로 내려줄 수 있으므로 문자열로 고정
-        id: String(item.HOUSE_MANAGE_NO ?? `api-${idx}`),
-        pblancNo: String(item.PBLANC_NO ?? item.HOUSE_MANAGE_NO ?? `api-${idx}`),
-        complexName: item.HOUSE_NM ?? '단지명 없음',
-        builder: item.BSNS_MBY_NM ?? '건설사 없음',
-        region: item.SUBSCRPT_AREA_CODE_NM ?? '',
-        address: item.HSSPLY_ADRES?.trim() || undefined,
-        announcementDate: formatDate(item.RCRIT_PBLANC_DE ?? ''),
-        subscriptionStartDate: startDate,
-        subscriptionEndDate: endDate,
-        houseType: item.HOUSE_SECD_NM ?? '민영주택',
-        pdfUrl: item.PBLANC_URL,
-        totalHouseholds: item.TOT_SUPLY_HSHLDCO ? Number(item.TOT_SUPLY_HSHLDCO) : undefined,
-        status: status === '일정미정' ? undefined : status,
-        supplyKind: item.HOUSE_DTL_SECD_NM === '국민' ? '국민' : item.HOUSE_DTL_SECD_NM === '민영' ? '민영' : undefined,
-        regulation: parseRegulation(item),
-      };
-    });
+    const announcements = items.map(toAnnouncement);
 
     return await withSpecialSupplyCounts(apiKey, announcements);
   } catch (error) {
-    clearTimeout(timeoutId);
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
       console.warn('[API] Timeout: serving mock data');
-      return [];
+      return null;
     }
     console.error('[API] Unexpected error:', error);
-    return [];
+    return null;
+  }
+}
+
+// 청약홈 분양정보 API 응답 1건 → Announcement (목록·단건 조회 공용)
+function toAnnouncement(item: Record<string, string>, idx: number): Announcement {
+  const startDate = formatDate(item.RCEPT_BGNDE ?? '');
+  const endDate = formatDate(item.RCEPT_ENDDE ?? '');
+  const status = getSubscriptionStatus(startDate, endDate);
+
+  return {
+    // API가 숫자로 내려줄 수 있으므로 문자열로 고정
+    id: String(item.HOUSE_MANAGE_NO ?? `api-${idx}`),
+    pblancNo: String(item.PBLANC_NO ?? item.HOUSE_MANAGE_NO ?? `api-${idx}`),
+    complexName: item.HOUSE_NM ?? '단지명 없음',
+    builder: item.BSNS_MBY_NM ?? '건설사 없음',
+    region: item.SUBSCRPT_AREA_CODE_NM ?? '',
+    address: item.HSSPLY_ADRES?.trim() || undefined,
+    announcementDate: formatDate(item.RCRIT_PBLANC_DE ?? ''),
+    subscriptionStartDate: startDate,
+    subscriptionEndDate: endDate,
+    houseType: item.HOUSE_SECD_NM ?? '민영주택',
+    pdfUrl: item.PBLANC_URL,
+    totalHouseholds: item.TOT_SUPLY_HSHLDCO ? Number(item.TOT_SUPLY_HSHLDCO) : undefined,
+    status: status === '일정미정' ? undefined : status,
+    supplyKind: item.HOUSE_DTL_SECD_NM === '국민' ? '국민' : item.HOUSE_DTL_SECD_NM === '민영' ? '민영' : undefined,
+    regulation: parseRegulation(item),
+  };
+}
+
+// 공고 단건 조회 (#193): 목록은 최근 공고만 가져오므로 공유 링크 공고는 공고번호로 따로 조회한다
+// null: 키 없음·API 실패 (→ 샘플 데이터), []: 정상 조회했지만 해당 공고 없음
+export async function fetchAnnouncementByIdFromAPI(houseManageNo: string): Promise<Announcement[] | null> {
+  const apiKey = process.env.PUBLIC_DATA_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const baseUrl = 'https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail';
+    const queryParams = new URLSearchParams({ page: '1', perPage: '10', returnType: 'JSON' });
+    queryParams.append('cond[HOUSE_MANAGE_NO::EQ]', houseManageNo);
+    const response = await fetch(`${baseUrl}?serviceKey=${apiKey}&${queryParams.toString()}`, {
+      signal: AbortSignal.timeout(5000),
+      next: { revalidate: 3600 },
+    });
+    if (!response.ok) {
+      console.error(`[API] Error: ${response.status} ${response.statusText} (id ${houseManageNo})`);
+      return null;
+    }
+    const json = await response.json();
+    const items: Record<string, string>[] = json?.data ?? [];
+    // 조건이 무시돼도 다른 공고가 섞이지 않도록 공고번호로 다시 거른다
+    const matched = items.map(toAnnouncement).filter((a) => a.id === houseManageNo);
+    return await withSpecialSupplyCounts(apiKey, matched);
+  } catch (error) {
+    console.error('[API] announcement lookup failed:', error);
+    return null;
   }
 }
 
@@ -644,8 +747,8 @@ export function getAnnouncementsCacheControl(isFallback: boolean): string {
 // 목록·좌표 API가 함께 쓰는 공고 조회: 실데이터 → 실패 시 샘플 데이터, 접수 상태 보정
 export async function loadAnnouncements(region?: string): Promise<{ announcements: Announcement[]; isMock: boolean }> {
   const apiData = await fetchAnnouncementsFromAPI(region);
-  const isMock = apiData.length === 0;
-  const source = isMock
+  const isMock = apiData === null;
+  const source = apiData === null
     ? region
       ? MOCK_ANNOUNCEMENTS.filter((a) => a.region.includes(region))
       : MOCK_ANNOUNCEMENTS
@@ -661,11 +764,11 @@ export async function loadAnnouncements(region?: string): Promise<{ announcement
 }
 
 // 공고 단건 조회 (#193: 상세 페이지 직접 진입·공유 링크). 없으면 null.
+// 실데이터 조회가 실패(키 없음·장애)한 경우에만 샘플 데이터에서 찾는다.
 export async function loadAnnouncementById(id: string): Promise<{ announcement: Announcement | null; isMock: boolean }> {
-  const apiData = /^\d+$/.test(id) ? await fetchAnnouncementsFromAPI(undefined, { houseManageNo: id }) : [];
-  const isMock = apiData.length === 0;
-  const source = isMock ? MOCK_ANNOUNCEMENTS : apiData;
-  const found = source.find((a) => a.id === id);
+  const apiData = /^\d+$/.test(id) ? await fetchAnnouncementByIdFromAPI(id) : null;
+  const isMock = apiData === null;
+  const found = (apiData ?? MOCK_ANNOUNCEMENTS).find((a) => a.id === id);
   if (!found) return { announcement: null, isMock };
   if (found.status) return { announcement: found, isMock };
   const computed = getSubscriptionStatus(found.subscriptionStartDate, found.subscriptionEndDate);
