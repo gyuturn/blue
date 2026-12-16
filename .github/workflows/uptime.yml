@@ -1,0 +1,96 @@
+name: Uptime
+
+# 운영 서비스 가동 감시 (#168)
+# - 10분마다 메인 페이지와 /api/health/db(DB 연결 포함)를 확인한다
+# - 실패하면 uptime-alert 라벨 이슈를 만들고(이미 열려 있으면 댓글만), 복구되면 댓글 후 닫는다
+# - 확인 주소: 저장소 변수 HEALTHCHECK_BASE_URL (없으면 운영 기본 주소)
+# - 주기적인 DB 요청이 Supabase 무료 플랜의 비활성 일시정지도 막아준다
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Health check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_URL: ${{ vars.HEALTHCHECK_BASE_URL || 'https://blue-snowy.vercel.app' }}
+      GH_TOKEN: ${{ github.token }}
+      LABEL: uptime-alert
+    steps:
+      - name: Check endpoints
+        id: check
+        run: |
+          # 일시 오류를 거르기 위해 20초 간격으로 3번까지 시도한다
+          check() {
+            local url="$1" expect="$2" code=""
+            for i in 1 2 3; do
+              code=$(curl -s -o body.txt -w '%{http_code}' --max-time 20 -H 'Cache-Control: no-cache' "$url" || true)
+              if [ "$code" = "200" ] && { [ -z "$expect" ] || grep -q "$expect" body.txt; }; then
+                echo "OK  $url"
+                return 0
+              fi
+              [ "$i" -lt 3 ] && sleep 20
+            done
+            echo "- \`$url\` → HTTP ${code:-000} \`$(head -c 300 body.txt 2>/dev/null | tr '\n' ' ')\`" >> failures.md
+            echo "FAIL $url (HTTP ${code:-000})"
+            return 1
+          }
+
+          : > failures.md
+          status=up
+          check "$BASE_URL/" "" || status=down
+          check "$BASE_URL/api/health/db" '"ok":true' || status=down
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update incident issue
+        if: steps.check.outputs.status == 'down'
+        run: |
+          gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "가동 모니터링 장애 알림 (uptime.yml)" 2>/dev/null || true
+
+          NOW=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+
+          if [ -n "$OPEN" ]; then
+            # 이미 열린 장애 이슈가 있으면 알림이 쏟아지지 않도록 댓글만 단다
+            { echo "여전히 실패 중 ($NOW) · [실행 로그]($RUN_URL)"; echo; cat failures.md; } > comment.md
+            gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+          else
+            {
+              echo "## 서비스 가동 확인 실패"
+              echo
+              echo "- 감지 시각: $NOW"
+              echo "- 확인 주소: $BASE_URL"
+              echo "- [실행 로그]($RUN_URL)"
+              echo
+              echo "### 실패한 항목"
+              cat failures.md
+              echo
+              echo "### 대응"
+              echo "[장애 대응 런북]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/technical/issue-168-uptime-runbook.md)을 따라 확인하세요. 복구되면 이 이슈는 자동으로 닫힙니다."
+            } > issue.md
+            gh issue create --repo "$GITHUB_REPOSITORY" --label "$LABEL" \
+              --title "[장애] 서비스 가동 확인 실패 ($NOW)" --body-file issue.md
+          fi
+
+      - name: Close recovered incident
+        if: steps.check.outputs.status == 'up'
+        run: |
+          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --state open --json number --jq '.[].number')
+          NOW=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')
+          for n in $OPEN; do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "✅ 복구 확인 ($NOW). 메인 페이지와 DB 상태 확인 모두 정상입니다."
+          done
