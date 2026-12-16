@@ -16,7 +16,7 @@
 - SDK: `@sentry/nextjs` 11.x
 - DSN(`NEXT_PUBLIC_SENTRY_DSN`)이 없으면 `enabled: false` → 로컬·CI는 키 없이 빌드/실행된다.
 - `tracesSampleRate: 0.1`, Session Replay 미사용, `sendDefaultPii: false`
-- 스크러버: `request.cookies` 제거, `Cookie`/`Set-Cookie`/`Authorization`/`Proxy-Authorization`/`X-Forwarded-For`/`X-Real-IP` 헤더 제거, `user`는 `id`만 남김(email·username(카카오 닉네임)·ip_address 제거)
+- 스크러버: `request.cookies` 제거, `Cookie`/`Set-Cookie`/`Authorization`/`Proxy-Authorization`/`X-Forwarded-For`/`X-Real-IP` 헤더 제거, `user`는 `id`만 남김(email·username(카카오 닉네임)·ip_address 제거), `request.url`·`query_string`의 `code`/`state`/`*token` 쿼리 값은 `[Filtered]`로 치환(카카오 OAuth 콜백 대비)
 - `environment`: `NEXT_PUBLIC_VERCEL_ENV ?? VERCEL_ENV ?? NODE_ENV`
 - 서버 에러는 `onRequestError`로 자동 수집되므로 기존 `console.error`(`describeDbError` 등)는 Vercel 로그용으로 그대로 두고, 별도 `captureException`을 추가하지 않는다.
 

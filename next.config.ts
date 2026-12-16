@@ -22,6 +22,7 @@ export default withSentryConfig(nextConfig, {
   tunnelRoute: "/monitoring",
   // 구 disableLogger(= bundleSizeOptimizations.excludeDebugStatements)는 쓰지 않는다:
   // Next 16.1 + Turbopack에서 compiler.define에 boolean을 넣어 "Invalid next.config" 경고가 난다.
-  // CI(토큰 없음)에서 Sentry 텔레메트리 전송 안 함
+
+  // Sentry SDK 자체 빌드 텔레메트리 전송 안 함
   telemetry: false,
 });
