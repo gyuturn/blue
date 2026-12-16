@@ -1,9 +1,13 @@
+import { redirect } from 'next/navigation';
 import LoginRequired from '@/components/auth/LoginRequired';
 import { getSession } from '@/lib/auth/session';
+import { hasAgreedTerms } from '@/lib/auth/terms';
 
 // 비로그인 사용자는 공고 조회만 가능하다 (#175)
+// 로그인했어도 약관에 동의하지 않았으면 동의 화면으로 보낸다 (#181)
 export default async function LoginGateLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) return <LoginRequired />;
+  if (!(await hasAgreedTerms())) redirect('/agree');
   return children;
 }

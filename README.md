@@ -58,7 +58,7 @@ flowchart TB
 
     subgraph client["사용자 기기"]
         spa["<b>브라우저 / PWA</b><br/>React 19 Client Components<br/>Tailwind v4 · Kakao Maps JS"]
-        ls[("localStorage<br/>계산 중 입력값(로그인 사용자)")]
+        ls[("localStorage<br/>개인 데이터 저장 안 함<br/>(예전 키 정리만)")]
         ck[("httpOnly Cookies<br/>세션 · 카카오 토큰 · 약관 동의")]
         sw["Service Worker<br/>(설치 요건용, 캐시 없음)"]
     end
@@ -74,7 +74,7 @@ flowchart TB
     ext["외부 API<br/>카카오 · odcloud · RTMS · 청약홈"]
 
     user --> spa
-    spa <--> ls
+    spa -. 예전 키 삭제 .-> ls
     spa --> cdn
     cdn --> mw --> app
     ck -. "요청마다 전송" .-> mw
@@ -184,7 +184,7 @@ flowchart TB
 |---|---|---|
 | Supabase `subscription_scores` | 로그인 사용자의 가점 결과 이력 | `lib/db/schema.ts` |
 | Supabase `favorites` | 로그인 사용자의 즐겨찾기 공고 (user_id + house_manage_no 유니크) | `lib/db/schema.ts` |
-| localStorage | 계산기 작성 중 임시저장(로그인 사용자, 로그아웃·탈퇴 시 삭제) | `hooks/useLocalStorage.ts`, `lib/deviceStorage.ts` |
+| localStorage | 저장하지 않음 — 예전 키(게스트 점수·즐겨찾기·지역, 계산기 임시저장 `blue_calc_draft_v2` 등)를 접속·로그아웃·탈퇴 시 삭제 (#175, #185) | `lib/deviceStorage.ts`, `components/layout/LegacyStorageCleanup.tsx` |
 | sessionStorage | 목록 → 상세 페이지로 넘기는 `selectedAnnouncement` · `scoreData` | `app/announcements/**` |
 | httpOnly Cookie | `blue_session` · `blue_access_token` · `blue_refresh_token` · `blue_token_expires_at` · `blue_terms_agreed` | `lib/auth/session.ts` |
 

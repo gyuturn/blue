@@ -34,8 +34,15 @@ test('납입 횟수 안내: 수도권은 12회 기준', () => {
   assert.match(getFirstPriorityPaymentHint(12, '경기도'), /12번\)를 채웠어요/);
 });
 
-test('납입 횟수 안내: 서울은 규제지역 24번 가능성을 먼저 안내', () => {
-  assert.match(getFirstPriorityPaymentHint(12, '서울특별시'), /24번이 필요할 수 있어요/);
+test('납입 횟수 안내: 경기는 투기과열지구 15곳 24번 안내 포함', () => {
+  assert.match(getFirstPriorityPaymentHint(5, '경기도'), /12번 이상/);
+  assert.match(getFirstPriorityPaymentHint(5, '경기도'), /과천.*24번/);
+  assert.match(getFirstPriorityPaymentHint(12, '경기도'), /단, .*24번/);
+  assert.doesNotMatch(getFirstPriorityPaymentHint(12, '인천광역시'), /과천/);
+});
+
+test('납입 횟수 안내: 서울은 전역 투기과열지구 24번', () => {
+  assert.match(getFirstPriorityPaymentHint(12, '서울특별시'), /전역이 투기과열지구라 .*24번이 필요해요/);
   assert.doesNotMatch(getFirstPriorityPaymentHint(12, '서울특별시'), /채웠어요/);
 });
 

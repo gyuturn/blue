@@ -25,7 +25,7 @@ export default function UserProfileDropdown({ user }: Props) {
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
-    // 공용 기기에 계산 중 입력값이 남지 않게 한다 (#175)
+    // 공용 기기에 점수·입력값(sessionStorage)과 예전 저장 키가 남지 않게 한다 (#175, #185)
     try {
       clearAccountDeviceData();
     } catch {}

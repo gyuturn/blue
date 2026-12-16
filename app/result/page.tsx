@@ -8,9 +8,7 @@ import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, for
 import { useCountUp } from '@/hooks/useCountUp';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
-import { useLocalStorageItem } from '@/hooks/useLocalStorage';
 import {
-  CALC_DRAFT_KEY,
   isEligibilityInput,
   refreshInput,
   scorePostBody,
@@ -27,7 +25,6 @@ function ResultContent() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'expired' | 'failed'>('idle');
   // "다시 시도"를 누를 때마다 올려 저장 effect를 다시 실행한다
   const [saveAttempt, setSaveAttempt] = useState(0);
-  const [, setDraftRaw] = useLocalStorageItem(CALC_DRAFT_KEY);
   // 홈의 "결과 다시 보기"로 들어온 경우 새 계산이 아니므로 다시 저장하지 않는다
   const fromSaved = searchParams.get('from') === 'saved';
 
@@ -70,12 +67,6 @@ function ResultContent() {
       sessionStorage.setItem('scoreData', JSON.stringify(scoreData));
     } catch {}
   }, [data, router]);
-
-  useEffect(() => {
-    if (!data || fromSaved || !data.storable) return;
-    // 계산을 끝냈으므로 작성 중 임시저장은 지운다 — 점수는 계정에만 저장한다 (#175)
-    setDraftRaw(null);
-  }, [data, fromSaved, setDraftRaw]);
 
   // 화면에 들어온 뒤 로그인이 만료됐으면 저장하지 못했다고 알려 다시 로그인하게 한다
   const sessionExpired = sessionUser === null && !!data && !fromSaved && data.storable;
