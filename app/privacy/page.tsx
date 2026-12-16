@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import AnalyticsOptOut from '@/components/analytics/AnalyticsOptOut';
 
 export const metadata: Metadata = {
   title: '개인정보 처리방침',
@@ -90,6 +91,7 @@ export default function PrivacyPage() {
                   <li>쿠키: 로그인 정보(카카오 회원번호, 닉네임, 프로필 이미지 주소)와 로그인 유지용 인증 토큰</li>
                   <li>쿠키: 약관 동의 여부</li>
                   <li>쿠키: 로그인 후 돌아갈 화면 주소</li>
+                  <li>쿠키: 방금 로그인했는지 표시하는 값 (이용 통계용, 최대 10분)</li>
                   <li>세션 저장소: 이 탭에서 방금 계산한 점수와 입력값, 위치 안내 닫음 여부</li>
                 </ul>
                 <p className="text-xs text-gray-400 mt-2">
@@ -232,6 +234,8 @@ export default function PrivacyPage() {
               </div>
             </div>
             <p className="text-gray-500 text-xs mt-2">
+              이용 기록은 가명 처리되어 회원 정보와 바로 연결되지 않으므로 회원 탈퇴 시 함께 지우지 않고, 위 보유
+              기간이 지나면 자동으로 삭제됩니다. 탈퇴하면 이 기기와 이용 기록의 연결도 끊깁니다.
               이용 기록은 아래 7번의 방법으로 언제든 거부할 수 있습니다. 오류 정보는 서비스를 안정적으로
               운영하는 데 꼭 필요해 거부할 수 없지만, 이름·연락처는 담지 않습니다.
             </p>
@@ -243,6 +247,10 @@ export default function PrivacyPage() {
               이용 기록은 서비스를 더 쉽게 고치기 위해서만 씁니다. 원하지 않으면 언제든 거부할 수 있고,
               거부해도 서비스 이용에는 아무 제한이 없습니다.
             </p>
+            <div className="mb-3">
+              <AnalyticsOptOut />
+            </div>
+            <p className="text-gray-600 mb-1">브라우저 설정으로도 거부할 수 있습니다.</p>
             <ul className="list-disc list-inside space-y-1 text-gray-600">
               <li>
                 브라우저 설정에서 <span className="font-medium text-gray-800">&apos;추적 안 함(Do Not Track)&apos;</span>을

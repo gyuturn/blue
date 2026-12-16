@@ -129,3 +129,28 @@ export async function identifyUser(userId: string): Promise<void> {
 export function resetAnalytics(): void {
   safely(() => posthog.reset());
 }
+
+// 개인정보 처리방침의 '이용 기록 수집 끄기' 버튼용 (#169). 거부 상태는 이 기기의 로컬 저장소에 남는다
+export function isAnalyticsAvailable(): boolean {
+  return Boolean(KEY) && IS_PRODUCTION;
+}
+
+export function hasOptedOutAnalytics(): boolean {
+  try {
+    if (!ensureInit()) return true;
+    return posthog.has_opted_out_capturing();
+  } catch {
+    return false;
+  }
+}
+
+export function setAnalyticsOptOut(optOut: boolean): void {
+  safely(() => {
+    if (optOut) {
+      posthog.opt_out_capturing();
+      posthog.stopSessionRecording();
+    } else {
+      posthog.opt_in_capturing();
+    }
+  });
+}
