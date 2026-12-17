@@ -154,7 +154,7 @@ flowchart LR
 flowchart TB
     USER(["👤 사용자<br/>모바일 · PC 브라우저 / PWA"])
 
-    subgraph VERCEL["▲ Vercel — Production (blue-snowy.vercel.app)"]
+    subgraph VERCEL["▲ Vercel — Production (cheongyak.kro.kr)"]
         EDGE["<b>Edge Network</b><br/>HTTPS · CDN 캐시 (s-maxage)"]
         MW["<b>Edge Middleware</b><br/>카카오 토큰 자동 갱신"]
         FN["<b>Serverless Functions</b> (Node.js)<br/>Next.js 16 — 페이지 SSR · /api/*"]
@@ -209,7 +209,7 @@ flowchart TB
 
 | 구성 요소 | 서비스 | 설정 · 특징 | 근거 |
 |---|---|---|---|
-| 호스팅 | Vercel (Production 1개, 도메인 `blue-snowy.vercel.app`) | Edge Network(CDN·TLS) + Edge Middleware + Serverless Functions(Node.js) | `.github/workflows/cd.yml`, `lib/site.ts` |
+| 호스팅 | Vercel (Production 1개, 도메인 `cheongyak.kro.kr`, 옛 주소 `blue-snowy.vercel.app`) | Edge Network(CDN·TLS) + Edge Middleware + Serverless Functions(Node.js) | `.github/workflows/cd.yml`, `lib/site.ts` |
 | 캐시 | Vercel CDN · Next Data Cache | API 응답 `s-maxage`, 외부 API `revalidate` / `unstable_cache` | `lib/announcements.ts`, `lib/rtms.ts` |
 | DB | Supabase PostgreSQL (AWS, Free plan) | **Transaction Pooler(:6543)** 로만 접속 — 직접 연결은 IPv6 전용이라 Vercel에서 불가. `max:1`, `prepare:false` | `lib/db/index.ts`, `docs/technical/issue-101-score-sync-error.md` |
 | 인증 | Kakao OAuth 2.0 | 토큰은 httpOnly 쿠키, Middleware가 만료 5분 전 갱신 | `lib/auth/*`, `middleware.ts` |
