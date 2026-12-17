@@ -93,9 +93,11 @@ export default function PrivacyPage() {
                   <li>쿠키: 로그인 후 돌아갈 화면 주소</li>
                   <li>쿠키: 방금 로그인했는지 표시하는 값 (이용 통계용, 최대 10분)</li>
                   <li>세션 저장소: 이 탭에서 방금 계산한 점수와 입력값, 위치 안내 닫음 여부</li>
+                  <li>로컬 저장소: 이용 기록을 묶는 임의의 식별값, 이용 기록 수집 거부 여부 (아래 7번)</li>
                 </ul>
                 <p className="text-xs text-gray-400 mt-2">
-                  * 세션 저장소의 정보는 브라우저 탭을 닫으면 자동으로 지워지고, 로그아웃·회원탈퇴 시에도 지워집니다.
+                  * 세션 저장소의 정보는 브라우저 탭을 닫으면 자동으로 지워지고, 점수와 입력값은 로그아웃·회원탈퇴 시에도
+                  지워집니다. 로컬 저장소의 식별값은 로그아웃·회원탈퇴 시 새 값으로 바뀝니다.
                 </p>
               </div>
 
@@ -158,6 +160,10 @@ export default function PrivacyPage() {
               <div className="flex gap-4 text-xs">
                 <span className="text-gray-400 w-28 flex-shrink-0">세션 저장소</span>
                 <span className="text-gray-700">브라우저 탭을 닫을 때까지 (로그아웃·회원탈퇴 시 삭제)</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">로컬 저장소 식별값</span>
+                <span className="text-gray-700">브라우저 데이터를 지울 때까지 (로그아웃·회원탈퇴 시 새 값으로 바뀜)</span>
               </div>
               <div className="flex gap-4 text-xs">
                 <span className="text-gray-400 w-28 flex-shrink-0">위치 정보</span>
