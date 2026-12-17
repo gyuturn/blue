@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import Disclaimer from '@/components/Disclaimer';
-import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getSubscriptionMonths } from '@/lib/calculator';
+import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getRecognizedSubscriptionMonths } from '@/lib/calculator';
 import { useCountUp } from '@/hooks/useCountUp';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
@@ -151,11 +151,14 @@ function homelessReason(input: EligibilityInput): string {
 function subscriptionReason(input: EligibilityInput): string {
   if (!input.subscriptionStartDate) return '가입일을 입력하지 않았어요';
   const [y, m] = input.subscriptionStartDate.split('-').map(Number);
-  const months = getSubscriptionMonths(input.subscriptionStartDate);
-  return y && m && months !== null
-    ? `${y}년 ${m}월에 가입 (가입 ${formatMonthsAsPeriod(months)})`
-    : '가입일을 확인하지 못했어요';
+  const r = getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate);
+  if (!y || !m || r === null) return '가입일을 확인하지 못했어요';
+  const base = `${y}년 ${m}월에 가입 (가입 ${formatMonthsAsPeriod(r.elapsed)})`;
+  return r.capped ? `${base} → 점수에는 ${formatMonthsAsPeriod(r.recognized)}만 인정` : base;
 }
+
+const MINOR_CAP_NOTE =
+  '미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 점수에 인정돼요. 19세 생일이 있는 달까지 미성년으로 계산했어요';
 
 const OWNER_NOTE = '집이 없는 세대만 신청할 수 있어요';
 
@@ -192,6 +195,8 @@ function ResultView({
   const { scoreResult, specialSupply, input } = data;
   const displayScore = useCountUp(scoreResult.totalScore);
 
+  const subscriptionCapped = !!getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate)?.capped;
+
   const scoreItems = [
     {
       key: 'homeless',
@@ -215,7 +220,9 @@ function ResultView({
       score: scoreResult.subscriptionScore,
       maxScore: 17,
       reason: subscriptionReason(input),
-      tip: '통장을 오래 유지할수록 점수가 올라요',
+      tip: subscriptionCapped
+        ? MINOR_CAP_NOTE
+        : '통장을 오래 유지할수록 점수가 올라요',
     },
   ];
 

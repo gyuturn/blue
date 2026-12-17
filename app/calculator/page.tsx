@@ -9,6 +9,7 @@ import {
   calcHomelessYearsFromPolicy,
   calculateTotalScore,
   formatMonthsAsPeriod,
+  getRecognizedSubscriptionMonths,
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
@@ -181,6 +182,7 @@ export default function CalculatorPage() {
               monthlyPayment={input.monthlyPayment ?? 0}
               subscriptionScore={score.subscriptionScore}
               region={input.region}
+              birthDate={input.birthDate}
               onChange={updateInput}
             />
           )}
@@ -565,6 +567,7 @@ function AccountStep({
   monthlyPayment,
   subscriptionScore,
   region,
+  birthDate,
   onChange,
 }: {
   subscriptionStartDate: string;
@@ -573,8 +576,10 @@ function AccountStep({
   monthlyPayment: number;
   subscriptionScore: number;
   region: string;
+  birthDate: string;
   onChange: OnChange;
 }) {
+  const recognized = getRecognizedSubscriptionMonths(subscriptionStartDate, birthDate);
   const [displayBalance, setDisplayBalance] = useState(formatWithComma(subscriptionBalance));
   const paymentHint = getFirstPriorityPaymentHint(subscriptionPaymentCount, region);
   const initialMonths = getSubscriptionMonths(subscriptionStartDate);
@@ -661,6 +666,13 @@ function AccountStep({
         <strong>{subscriptionScore}점</strong>
         <span className="text-blue-600"> / 17점</span>
       </Note>
+      {recognized?.capped && (
+        <p className="mt-2 text-xs text-gray-500">
+          미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 인정돼서, 점수에는{' '}
+          {formatMonthsAsPeriod(recognized.recognized)}만 들어가요. 생일 날짜를 몰라 19세 생일이 있는 달까지
+          미성년으로 계산했어요.
+        </p>
+      )}
       <p className="mt-2 text-xs text-gray-500">점수는 가입기간으로만 계산해요. 넣은 금액은 점수가 아니라 1순위 자격과 공공분양 당첨 순서에 쓰여요.</p>
 
       <div className="mt-8 space-y-6">
