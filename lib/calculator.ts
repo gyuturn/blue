@@ -180,6 +180,38 @@ export function calculateSubscriptionScore(startDate: string, now: Date = new Da
 }
 
 /**
+ * 배우자 청약통장 가산점 (주택공급에 관한 규칙 별표 1 비고 2, 2024.3.25 시행)
+ * 배우자 가입기간의 50%를 가입기간 점수표에 넣어 산정하고 최대 3점. 본인 점수와 합친 통장 점수는 17점 상한.
+ * 혼인신고한 배우자만, 배우자 통장이 공고일 현재 유지 중이고 그 통장으로 당첨된 적이 없어야 한다.
+ * 민영주택 일반공급 가점제 기준(노부모부양 특별공급·국민주택 순차제 제외).
+ * 배우자 통장에 미성년 상한(제10조제6항)이 적용되는지는 공식 해석 미확인이나,
+ * 3점 상한 구조상 결과가 같아 배우자 생년월은 받지 않는다.
+ */
+export function spouseBonusFromMonths(months: number | null): number {
+  if (months === null) return 0;
+  const half = Math.floor(Math.max(0, months) / 2);
+  if (half < 6) return 1;
+  if (half < 12) return 2;
+  return 3;
+}
+
+export function calculateSpouseBonus(spouseStartDate: string | undefined, now: Date = new Date()): number {
+  const start = monthIndex(spouseStartDate ?? '');
+  if (start === null || start > now.getFullYear() * 12 + now.getMonth()) return 0; // 미입력·잘못된 값·미래 가입월
+  return spouseBonusFromMonths(getSubscriptionMonths(spouseStartDate!, now));
+}
+
+/** 통장 점수 내역: 본인 + 배우자(기혼일 때만), 합계 17점 상한 */
+export function calculateSubscriptionBreakdown(
+  input: Pick<EligibilityInput, 'subscriptionStartDate' | 'birthDate' | 'isMarried' | 'spouseSubscriptionStartDate'>,
+  now: Date = new Date(),
+): { own: number; spouse: number; total: number } {
+  const own = calculateSubscriptionScore(input.subscriptionStartDate, now, input.birthDate);
+  const spouse = input.isMarried ? calculateSpouseBonus(input.spouseSubscriptionStartDate, now) : 0;
+  return { own, spouse, total: Math.min(17, own + spouse) };
+}
+
+/**
  * 총점 계산 및 등급/포지셔닝 결정
  * 총점 = 무주택(0~32) + 부양가족(0~35) + 청약통장(0~17) = 0~84점
  */
@@ -193,7 +225,7 @@ export function calculateTotalScore(input: EligibilityInput): ScoreResult {
     }
   }
   const dependentsScore = calculateDependentsScore(input.dependentsCount);
-  const subscriptionScore = calculateSubscriptionScore(input.subscriptionStartDate, new Date(), input.birthDate);
+  const subscriptionScore = calculateSubscriptionBreakdown(input).total;
   const totalScore = homelessScore + dependentsScore + subscriptionScore;
 
   let tier: ScoreResult['tier'];

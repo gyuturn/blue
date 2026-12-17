@@ -12,6 +12,7 @@ export interface EligibilityInput {
   subscriptionStartDate: string; // YYYY-MM 형식
   subscriptionPaymentCount: number; // 납입 횟수
   subscriptionBalance: number; // 예치 금액 (만원)
+  spouseSubscriptionStartDate?: string; // 배우자 청약통장 가입월 YYYY-MM (선택, 기혼일 때만 가점 합산)
   monthlyPayment?: number; // 한 달 평균 납입액 (만원, 선택 — 공공분양 저축 총액 추정용)
 
   // 거주지역

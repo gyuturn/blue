@@ -9,6 +9,7 @@ import {
   calcHomelessYearsFromPolicy,
   calculateTotalScore,
   formatMonthsAsPeriod,
+  calculateSpouseBonus,
   getRecognizedSubscriptionMonths,
   getSubscriptionMonths,
   startDateFromMonths,
@@ -183,6 +184,8 @@ export default function CalculatorPage() {
               subscriptionScore={score.subscriptionScore}
               region={input.region}
               birthDate={input.birthDate}
+              isMarried={input.isMarried}
+              spouseSubscriptionStartDate={input.spouseSubscriptionStartDate ?? ''}
               onChange={updateInput}
             />
           )}
@@ -568,6 +571,8 @@ function AccountStep({
   subscriptionScore,
   region,
   birthDate,
+  isMarried,
+  spouseSubscriptionStartDate,
   onChange,
 }: {
   subscriptionStartDate: string;
@@ -577,9 +582,12 @@ function AccountStep({
   subscriptionScore: number;
   region: string;
   birthDate: string;
+  isMarried: boolean;
+  spouseSubscriptionStartDate: string;
   onChange: OnChange;
 }) {
   const recognized = getRecognizedSubscriptionMonths(subscriptionStartDate, birthDate);
+  const spouseBonus = isMarried ? calculateSpouseBonus(spouseSubscriptionStartDate) : 0;
   const [displayBalance, setDisplayBalance] = useState(formatWithComma(subscriptionBalance));
   const paymentHint = getFirstPriorityPaymentHint(subscriptionPaymentCount, region);
   const initialMonths = getSubscriptionMonths(subscriptionStartDate);
@@ -665,6 +673,7 @@ function AccountStep({
           : '가입기간을 비워 두면 가장 낮은 점수로 계산해요'} →{' '}
         <strong>{subscriptionScore}점</strong>
         <span className="text-blue-600"> / 17점</span>
+        {spouseBonus > 0 && <span className="text-blue-600"> (배우자 통장 +{spouseBonus}점 포함)</span>}
       </Note>
       {recognized?.capped && (
         <p className="mt-2 text-xs text-gray-500">
@@ -673,7 +682,28 @@ function AccountStep({
           미성년으로 계산했어요.
         </p>
       )}
-      <p className="mt-2 text-xs text-gray-500">점수는 가입기간으로만 계산해요. 넣은 금액은 점수가 아니라 1순위 자격과 공공분양 당첨 순서에 쓰여요.</p>
+      {isMarried && (
+        <div className="mt-6">
+          <FieldLabel htmlFor="spouseSubscriptionStartDate">배우자도 청약통장이 있나요? (선택) 가입한 해와 달</FieldLabel>
+          <input
+            id="spouseSubscriptionStartDate"
+            type="month"
+            value={spouseSubscriptionStartDate}
+            onChange={(e) => onChange('spouseSubscriptionStartDate', e.target.value)}
+            className={inputClass}
+          />
+          <p className="mt-1.5 text-xs text-gray-500">
+            {spouseSubscriptionStartDate && spouseBonus > 0
+              ? `배우자 통장으로 ${spouseBonus}점이 더해져요 (최대 3점, 통장 점수는 최대 17점). `
+              : spouseSubscriptionStartDate
+              ? '아직 오지 않은 달이라 계산하지 않았어요. '
+              : '배우자 통장 기간의 절반만큼 최대 3점이 더해져요. '}
+            혼인신고한 배우자만 해당하고, 배우자 통장이 유지 중이며 그 통장으로 당첨된 적이 없어야 해요. 민간 아파트
+            가점제 기준이에요.
+          </p>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-gray-500">점수는 가입기간으로만 계산해요(기혼이면 배우자 통장 기간도 일부 더해져요). 넣은 금액은 점수가 아니라 1순위 자격과 공공분양 당첨 순서에 쓰여요.</p>
 
       <div className="mt-8 space-y-6">
         <p className="text-sm text-gray-500">

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import Disclaimer from '@/components/Disclaimer';
-import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getRecognizedSubscriptionMonths } from '@/lib/calculator';
+import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getRecognizedSubscriptionMonths, calculateSubscriptionBreakdown } from '@/lib/calculator';
 import { useCountUp } from '@/hooks/useCountUp';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
@@ -149,13 +149,19 @@ function homelessReason(input: EligibilityInput): string {
 }
 
 function subscriptionReason(input: EligibilityInput): string {
-  if (!input.subscriptionStartDate) return '가입일을 입력하지 않았어요';
+  const b = calculateSubscriptionBreakdown(input);
+  const spouseNote = b.spouse > 0 ? ` · 배우자 통장 ${b.spouse}점 포함` : '';
+  if (!input.subscriptionStartDate) return `가입일을 입력하지 않았어요${spouseNote}`;
   const [y, m] = input.subscriptionStartDate.split('-').map(Number);
   const r = getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate);
-  if (!y || !m || r === null) return '가입일을 확인하지 못했어요';
+  if (!y || !m || r === null) return `가입일을 확인하지 못했어요${spouseNote}`;
   const base = `${y}년 ${m}월에 가입 (가입 ${formatMonthsAsPeriod(r.elapsed)})`;
-  return r.capped ? `${base} → 점수에는 ${formatMonthsAsPeriod(r.recognized)}만 인정` : base;
+  const own = r.capped ? `${base} → 점수에는 ${formatMonthsAsPeriod(r.recognized)}만 인정` : base;
+  return b.spouse > 0 ? `${own} · 본인 ${b.own}점 + 배우자 통장 ${b.spouse}점 = ${b.total}점 (최대 17점)` : own;
 }
+
+const SPOUSE_NOTE =
+  '배우자 통장 점수는 민간 아파트 가점제 기준이에요. 혼인신고한 배우자의 통장이 유지 중이고 그 통장으로 당첨된 적이 없어야 해요';
 
 const MINOR_CAP_NOTE =
   '미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 점수에 인정돼요. 19세 생일이 있는 달까지 미성년으로 계산했어요';
@@ -195,6 +201,7 @@ function ResultView({
   const { scoreResult, specialSupply, input } = data;
   const displayScore = useCountUp(scoreResult.totalScore);
 
+  const spouseBonus = calculateSubscriptionBreakdown(input).spouse;
   const subscriptionCapped = !!getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate)?.capped;
 
   const scoreItems = [
@@ -220,9 +227,13 @@ function ResultView({
       score: scoreResult.subscriptionScore,
       maxScore: 17,
       reason: subscriptionReason(input),
-      tip: subscriptionCapped
-        ? MINOR_CAP_NOTE
-        : '통장을 오래 유지할수록 점수가 올라요',
+      tip: [
+        subscriptionCapped ? MINOR_CAP_NOTE : '통장을 오래 유지할수록 점수가 올라요',
+        spouseBonus > 0 ? SPOUSE_NOTE : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      forceTip: spouseBonus > 0,
     },
   ];
 
@@ -339,7 +350,7 @@ function ResultView({
                   />
                 </div>
                 <p className="mt-2 text-sm text-gray-600">{item.reason}</p>
-                {item.score < item.maxScore && <p className="mt-0.5 text-xs text-gray-400">{item.tip}</p>}
+                {(item.score < item.maxScore || ('forceTip' in item && item.forceTip)) && <p className="mt-0.5 text-xs text-gray-400">{item.tip}</p>}
               </li>
             ))}
           </ul>
