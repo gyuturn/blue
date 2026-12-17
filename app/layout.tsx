@@ -6,8 +6,11 @@ import Header from "@/components/layout/Header";
 import ServiceWorkerRegister from "@/components/layout/ServiceWorkerRegister";
 import LegacyStorageCleanup from "@/components/layout/LegacyStorageCleanup";
 import PostHogProvider from "@/components/analytics/PostHogProvider";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
+  // OG 이미지·canonical 등 상대 경로 메타데이터를 절대 주소로 바꿀 기준 (#155)
+  metadataBase: new URL(SITE_URL),
   title: {
     default: '청약 메이트',
     template: '%s | 청약 메이트',
