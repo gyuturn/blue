@@ -7,8 +7,8 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const effectiveDate = '2026년 12월 16일';
-  const lastUpdated = '2026년 12월 16일';
+  const effectiveDate = '2026년 12월 17일';
+  const lastUpdated = '2026년 12월 17일';
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -110,7 +110,7 @@ export default function PrivacyPage() {
                   <li>오류 정보: 오류가 난 화면, 오류 내용, 브라우저 정보</li>
                 </ul>
                 <p className="text-xs text-gray-400 mt-2">
-                  * 이름·닉네임·이메일은 이용 기록에 담지 않습니다. 로그인한 경우에는 카카오 회원번호를
+                  * 이름·닉네임·이메일은 이용 기록에 담지 않고, 닉네임과 결과 화면은 화면 이용 기록에서도 제외합니다. 로그인한 경우에는 카카오 회원번호를
                   그대로 보내지 않고 다른 값으로 바꾼(가명 처리한) 값으로만 이용 기록을 연결합니다.
                 </p>
               </div>
@@ -221,16 +221,20 @@ export default function PrivacyPage() {
                 <p className="font-medium text-gray-800">PostHog, Inc. (미국)</p>
                 <p className="text-gray-500 mt-0.5">항목: 이용 기록, 가점 구간, 기기 정보, 임의 식별값, 화면 이용 기록</p>
                 <p className="text-gray-500">보유 기간: 이용 기록 1년, 화면 이용 기록 30일</p>
+                <p className="text-gray-500">연락처: posthog.com/privacy</p>
               </div>
               <div>
                 <p className="font-medium text-gray-800">Functional Software, Inc. (Sentry, 미국)</p>
                 <p className="text-gray-500 mt-0.5">항목: 오류 정보, 기기 정보</p>
                 <p className="text-gray-500">보유 기간: 30일</p>
+                <p className="text-gray-500">연락처: sentry.io/privacy</p>
               </div>
               <div>
                 <p className="font-medium text-gray-800">Supabase, Inc. (미국)</p>
                 <p className="text-gray-500 mt-0.5">항목: 계정 정보, 가점 계산 이력, 즐겨찾기</p>
                 <p className="text-gray-500">보유 기간: 회원 탈퇴 시까지</p>
+                <p className="text-gray-500">연락처: supabase.com/privacy</p>
+                <p className="text-gray-500">거부 방법: 로그인하지 않거나 회원 탈퇴. 거부하면 가점 계산 결과 저장·즐겨찾기를 쓸 수 없습니다</p>
               </div>
             </div>
             <p className="text-gray-500 text-xs mt-2">

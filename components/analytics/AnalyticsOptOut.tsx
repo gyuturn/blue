@@ -1,19 +1,29 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { hasOptedOutAnalytics, isAnalyticsAvailable, setAnalyticsOptOut } from '@/lib/analytics';
+import { initAnalytics, isAnalyticsAvailable, readAnalyticsOptOut, setAnalyticsOptOut } from '@/lib/analytics';
 
 // 개인정보 처리방침 7번: 브라우저 설정 없이 이 기기에서 이용 기록 수집을 끄고 켜는 버튼 (#169)
 // '추적 안 함' 설정이 없는 브라우저(아이폰 사파리 등)에서도 거부할 수 있게 한다
 type OptState = 'loading' | 'unavailable' | 'on' | 'off';
 
-const noopSubscribe = () => () => {};
+// 초기화는 렌더가 끝난 뒤(subscribe)에 하고, 렌더 중(getSnapshot)에는 읽기만 한다
+const subscribe = (onChange: () => void) => {
+  initAnalytics();
+  onChange();
+  return () => {};
+};
 // 서버 렌더링에서는 'loading', 브라우저에서는 실제 거부 상태 (하이드레이션 불일치 방지)
-const readState = (): OptState => (!isAnalyticsAvailable() ? 'unavailable' : hasOptedOutAnalytics() ? 'off' : 'on');
+const readState = (): OptState => {
+  if (!isAnalyticsAvailable()) return 'unavailable';
+  const optedOut = readAnalyticsOptOut();
+  if (optedOut === null) return 'loading';
+  return optedOut ? 'off' : 'on';
+};
 const serverState = (): OptState => 'loading';
 
 export default function AnalyticsOptOut() {
-  const initial = useSyncExternalStore(noopSubscribe, readState, serverState);
+  const initial = useSyncExternalStore(subscribe, readState, serverState);
   const [changed, setChanged] = useState<'on' | 'off' | null>(null);
   const state = changed ?? initial;
 

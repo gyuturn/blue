@@ -135,21 +135,24 @@ export function isAnalyticsAvailable(): boolean {
   return Boolean(KEY) && IS_PRODUCTION;
 }
 
-export function hasOptedOutAnalytics(): boolean {
+// 렌더 중에 불릴 수 있으므로 초기화하지 않는다. 아직 초기화 전이면 null
+export function readAnalyticsOptOut(): boolean | null {
+  if (!initialized) return null;
   try {
-    if (!ensureInit()) return true;
     return posthog.has_opted_out_capturing();
   } catch {
-    return false;
+    return true;
   }
 }
 
 export function setAnalyticsOptOut(optOut: boolean): void {
+  if (!isAnalyticsAvailable()) return;
   safely(() => {
     if (optOut) {
       posthog.opt_out_capturing();
       posthog.stopSessionRecording();
     } else {
+      // 화면 이용 기록은 다음 화면 이동·새로고침 때 PostHog 설정(샘플링)에 따라 다시 시작된다
       posthog.opt_in_capturing();
     }
   });

@@ -58,7 +58,8 @@ export default function WithdrawForm({ nickname }: { nickname: string }) {
     <div>
       <h1 className="text-xl font-bold text-gray-900">회원탈퇴</h1>
       <p className="mt-1 text-sm text-gray-500">
-        {nickname}님, 탈퇴하면 아래 정보가 바로 삭제되고 되돌릴 수 없어요.
+        {/* ph-no-capture: 닉네임을 세션 녹화에서 제외 (#169) */}
+        <span className="ph-no-capture">{nickname}</span>님, 탈퇴하면 아래 정보가 바로 삭제되고 되돌릴 수 없어요.
       </p>
 
       <ul className="mt-6 space-y-2 rounded-2xl border border-gray-100 bg-white p-5 text-sm text-gray-700 shadow-sm">

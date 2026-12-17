@@ -39,7 +39,8 @@ export default function UserProfileDropdown({ user }: Props) {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg hover:bg-gray-100 transition-colors"
+        // ph-no-capture: 닉네임·프로필 이미지를 세션 녹화에서 제외 (#169)
+        className="ph-no-capture flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg hover:bg-gray-100 transition-colors"
       >
         {user.profileImage ? (
           // eslint-disable-next-line @next/next/no-img-element
