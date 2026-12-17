@@ -4,6 +4,8 @@
  * 가점 계산과는 무관하다(통장 점수는 가입기간만 본다, lib/calculator.ts).
  */
 
+import { adultStartIndex } from './calculator.ts';
+
 const CAPITAL_AREA = ['서울특별시', '인천광역시', '경기도'];
 
 /** 경기 투기과열지구 안내 (2026.11 기준) */
@@ -120,23 +122,73 @@ export function getDepositSummary(
 export const RECOGNIZED_CAP_CHANGE = { year: 2024, month: 11 } as const;
 export const RECOGNIZED_CAP_BEFORE = 10; // 만원
 export const RECOGNIZED_CAP_AFTER = 25; // 만원
+export const MINOR_PAYMENT_CAP_BEFORE_2024 = 24; // 회
+export const MINOR_PAYMENT_CAP_TOTAL = 60; // 회
+const M_2024_01 = 2024 * 12;
 
 /**
- * 한 달 납입액 × 납입 횟수로 인정 저축 총액(만원)을 추정한다.
- * 최근 회차부터 매달 한 번씩 낸 것으로 가정해, 2024년 11월 이후 회차는 25만, 그 전은 10만까지만 센다.
- * 입력이 없으면 null.
+ * 인정 납입 횟수·저축 총액 추정 (주택공급에 관한 규칙 제10조제4항·제5항)
+ * 회차별 납입 시기는 입력받지 않으므로 최근 회차부터 기준월까지 매달 한 번씩 냈다고 가정한다.
+ * - 미성년 회차(19세 생일이 있는 달까지, #183과 같은 보수안): 2024년 전 회차는 24회까지,
+ *   미성년 회차 전체는 60회까지 인정한다(최근 회차부터 센다). 성년 회차는 전부 인정한다.
+ * - 저축 총액: 인정된 회차마다 월 한도(2024년 11월부터 25만 원, 그 전 10만 원)까지 더한다.
+ * 생년월이 없으면 미성년 보정을 하지 않는다. 한 달 납입액이 없으면 total은 null.
+ * 주의: 회차를 최대한 최근으로 몰아 세므로 미성년·2024년 전 회차가 가장 적게 잡힌다(인정 횟수의 최대치 쪽 추정).
+ * 중간에 거른 달이 있으면 실제 인정 횟수는 더 적을 수 있다.
+ */
+export function estimateRecognizedPayments(
+  count: number,
+  birthDate: string,
+  now: Date = new Date(),
+  monthlyPayment?: number,
+): { recognizedCount: number; capped: boolean; total: number | null } {
+  // 반복 없이 구간 계산 (입력이 매우 커도 화면이 멈추지 않게)
+  const n = Math.max(0, Math.floor(count) || 0);
+  const nowIdx = now.getFullYear() * 12 + now.getMonth();
+  const lo = nowIdx - n + 1; // 가장 오래된 회차의 달
+  const adultStart = adultStartIndex(birthDate) ?? -Infinity;
+  const capChange = RECOGNIZED_CAP_CHANGE.year * 12 + (RECOGNIZED_CAP_CHANGE.month - 1);
+  const size = (a: number, b: number) => Math.max(0, b - a + 1);
+
+  // 회차 구간: 성년 / 2024년 이후 미성년 / 2024년 전 미성년
+  const adultLo = Math.max(lo, adultStart);
+  const adultCount = size(adultLo, nowIdx);
+  const minorHi = Math.min(nowIdx, adultStart - 1);
+  const postHi = minorHi;
+  const postCount = size(Math.max(lo, M_2024_01), postHi);
+  const preHi = Math.min(minorHi, M_2024_01 - 1);
+  const preCount = size(lo, preHi);
+
+  // 최근 회차부터 센다: 2024년 이후 미성년 회차가 먼저 60회를 채우고, 남은 만큼 2024년 전 회차(최대 24회)
+  const postOk = Math.min(postCount, MINOR_PAYMENT_CAP_TOTAL);
+  const preOk = Math.min(preCount, MINOR_PAYMENT_CAP_BEFORE_2024, MINOR_PAYMENT_CAP_TOTAL - postOk);
+  const recognizedCount = adultCount + postOk + preOk;
+
+  let total: number | null = null;
+  if (typeof monthlyPayment === 'number' && monthlyPayment > 0 && n > 0) {
+    const after = Math.min(monthlyPayment, RECOGNIZED_CAP_AFTER);
+    const before = Math.min(monthlyPayment, RECOGNIZED_CAP_BEFORE);
+    // 끝 달이 hi인 최근 k개 회차에 월 한도를 적용한 합
+    const recentTotal = (hi: number, k: number) => {
+      if (k <= 0) return 0;
+      const afterCount = size(Math.max(hi - k + 1, capChange), hi);
+      return afterCount * after + (k - afterCount) * before;
+    };
+    total = recentTotal(nowIdx, adultCount) + recentTotal(postHi, postOk) + recentTotal(preHi, preOk);
+  }
+  return { recognizedCount, capped: recognizedCount < n, total };
+}
+
+/**
+ * 한 달 납입액 × 납입 횟수로 인정 저축 총액(만원)을 추정한다. 입력이 없으면 null.
+ * birthDate를 주면 미성년 회차 상한(제10조제5항제2호)도 반영한다.
  */
 export function estimateRecognizedTotal(
   monthlyPayment: number | undefined,
   count: number,
   now: Date = new Date(),
+  birthDate = '',
 ): number | null {
   if (!(typeof monthlyPayment === 'number' && monthlyPayment > 0) || !(count > 0)) return null;
-  const monthsSinceChange =
-    (now.getFullYear() - RECOGNIZED_CAP_CHANGE.year) * 12 + (now.getMonth() + 1 - RECOGNIZED_CAP_CHANGE.month) + 1;
-  const recent = Math.min(count, Math.max(0, monthsSinceChange));
-  const older = count - recent;
-  return (
-    recent * Math.min(monthlyPayment, RECOGNIZED_CAP_AFTER) + older * Math.min(monthlyPayment, RECOGNIZED_CAP_BEFORE)
-  );
+  return estimateRecognizedPayments(count, birthDate, now, monthlyPayment).total;
 }

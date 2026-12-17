@@ -1,4 +1,4 @@
-import { estimateRecognizedTotal, getDepositSummary } from './subscriptionRules.ts';
+import { estimateRecognizedPayments, getDepositSummary } from './subscriptionRules.ts';
 import type {
   Announcement,
   EligibilityInput,
@@ -518,21 +518,35 @@ export function getCompetitionAnalysis(
       tone: 'info',
       text: '공공분양 일반공급은 가점이 아니라 전용 40㎡ 초과는 저축 총액, 40㎡ 이하는 납입 횟수가 많은 순으로 뽑아요',
     });
-    const count = input.subscriptionPaymentCount;
     if (!generalEligible) return buildAnalysis('fair', [...reasons, ...specialReasons]);
+    // 미성년 회차 상한(제10조제4항·제5항)을 반영한 인정 납입 횟수·저축 총액 (최근 매달 냈다고 가정)
+    const paid = estimateRecognizedPayments(
+      input.subscriptionPaymentCount,
+      input.birthDate,
+      new Date(),
+      input.monthlyPayment,
+    );
+    const count = paid.recognizedCount;
+    const countLabel = paid.capped ? `인정 납입 횟수 ${count}회` : `내 납입 횟수 ${count}회`;
     let d: number;
     if (count >= 120) {
       d = 1;
-      reasons.push({ tone: 'plus', text: `내 납입 횟수 ${count}회 — 순차제에서 유리한 편이에요` });
+      reasons.push({ tone: 'plus', text: `${countLabel} — 순차제에서 유리한 편이에요` });
     } else if (count >= 60) {
       d = 2;
-      reasons.push({ tone: 'info', text: `내 납입 횟수 ${count}회 — 인기 단지는 이보다 많은 경우가 많아요` });
+      reasons.push({ tone: 'info', text: `${countLabel} — 인기 단지는 이보다 많은 경우가 많아요` });
     } else {
       d = 3;
-      reasons.push({ tone: 'minus', text: `내 납입 횟수 ${count}회 — 납입 횟수가 적으면 순차제에서 불리해요` });
+      reasons.push({ tone: 'minus', text: `${countLabel} — 납입 횟수가 적으면 순차제에서 불리해요` });
+    }
+    if (paid.capped) {
+      reasons.push({
+        tone: 'info',
+        text: `입력한 ${input.subscriptionPaymentCount}회 중 미성년자일 때 낸 회차는 최대 60회(2024년 전 회차는 24회)까지만 인정돼요 (최근 매달 냈다고 가정한 추정이라, 중간에 거른 달이 있으면 더 적을 수 있어요)`,
+      });
     }
     // 저축 총액 추정 (한 달 납입액을 입력한 경우만, 등급에는 반영하지 않음)
-    const total = estimateRecognizedTotal(input.monthlyPayment, count);
+    const total = paid.total;
     if (total !== null) {
       reasons.push({
         tone: 'info',
