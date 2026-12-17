@@ -21,4 +21,16 @@
 
 ## 바꾸지 않는 것
 
-도메인(`blue-snowy.vercel.app`), 안드로이드 패키지명(`com.blue.cheongyak`), 저장소 이름, `blue-*` 색상 토큰은 내부 식별자라서 그대로 둔다.
+안드로이드 패키지명(`com.blue.cheongyak`), 저장소 이름, `blue-*` 색상 토큰은 내부 식별자라서 그대로 둔다.
+
+## 도메인 (#155)
+
+서비스 주소는 **https://cheongyak.kro.kr** 이다. 예전 주소 `blue-snowy.vercel.app`은 Vercel 기본 도메인으로 남아 있고, 새 주소로 308 리다이렉트하는 것은 Vercel 도메인 설정에서 한다(코드에는 넣지 않는다).
+
+| 위치 | 파일 |
+|---|---|
+| 기준 URL (환경변수 `NEXT_PUBLIC_SITE_URL`, 없으면 `https://cheongyak.kro.kr`) | `lib/site.ts` |
+| `metadataBase` | `app/layout.tsx` |
+| robots.txt의 Sitemap 주소, sitemap.xml | `app/robots.ts`, `app/sitemap.ts` |
+| 카카오 로그인 Redirect URI (환경변수 `KAKAO_REDIRECT_URI`, GitHub Secret → CD가 Vercel에 동기화) | `lib/auth/kakao.ts`, `.github/workflows/cd.yml` |
+| 가동 확인 주소 (저장소 Variable `HEALTHCHECK_BASE_URL`) | `.github/workflows/uptime.yml` |
