@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     return error(401, 'reauth', '로그인이 만료됐어요. 다시 로그인한 뒤 탈퇴해 주세요.');
   }
 
-  // 1. 본인 확인 — 세션 쿠키는 서명되지 않아 위조될 수 있으므로 카카오가 확인해 준 회원번호만 믿는다
+  // 1. 본인 확인 — 세션 쿠키는 서명돼 있지만(#176), 탈퇴는 되돌릴 수 없으므로 카카오가 확인해 준 회원번호로 한 번 더 확인한다
   const token = await getAccessToken(request);
   if (!token.ok) {
     return token.kind === 'network'

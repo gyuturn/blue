@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/session';
+import { getSession, ownerRejectedResponse, verifySessionOwner } from '@/lib/auth/session';
 import { hasAgreedTerms, termsRequiredResponse } from '@/lib/auth/terms';
 import { db } from '@/lib/db';
 import { favorites } from '@/lib/db/schema';
@@ -34,6 +34,12 @@ export async function POST(request: NextRequest) {
 
   if (!houseManageNo || !complexName) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+  }
+
+  // 탈퇴로 카카오 연결이 끊긴 다른 기기의 세션이면 저장하지 않는다 (#139)
+  const owner = await verifySessionOwner(session.id);
+  if (owner !== 'ok') {
+    return ownerRejectedResponse(owner);
   }
 
   const [row] = await db

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/session';
+import { getSession, ownerRejectedResponse, verifySessionOwner } from '@/lib/auth/session';
 import { hasAgreedTerms, termsRequiredResponse } from '@/lib/auth/terms';
 import { db, describeDbError } from '@/lib/db';
 import { subscriptionScores } from '@/lib/db/schema';
@@ -30,6 +30,12 @@ export async function POST(request: NextRequest) {
   // integer 컬럼이라 정수가 아니면 DB 오류(500)가 되므로 미리 400으로 돌려준다
   if (!SCORE_FIELDS.every((k) => Number.isInteger(body[k]) && (body[k] as number) >= 0)) {
     return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  }
+
+  // 탈퇴로 카카오 연결이 끊긴 다른 기기의 세션이면 저장하지 않는다 (#139)
+  const owner = await verifySessionOwner(session.id);
+  if (owner !== 'ok') {
+    return ownerRejectedResponse(owner);
   }
 
   try {
