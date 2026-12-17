@@ -29,6 +29,8 @@ UptimeRobot 대신 이 방식을 고른 이유: UptimeRobot 무료 플랜은 비
 
 ## 주의
 
+- **스케줄(`schedule`)과 수동 실행(Run workflow)은 저장소 기본 브랜치에 있는 워크플로우 파일만 동작한다.** 기본 브랜치가 `main`이 아니면 `uptime.yml`이 main에 있어도 한 번도 실행되지 않고, Actions 탭 목록에도 Uptime이 나타나지 않는다(API 수동 실행도 404). Settings → General → Default branch가 `main`인지 확인한다.
+  - 확인: `gh api repos/gyuturn/blue --jq .default_branch` → `main`, `gh api repos/gyuturn/blue/actions/workflows --jq '.workflows[].path'`에 `uptime.yml`이 있어야 한다.
 - **공개 저장소에서 60일 동안 커밋 등 활동이 없으면 GitHub가 스케줄 워크플로우를 자동으로 끈다.** 개발이 멈춘 기간이 길어지면 Actions 탭에서 Uptime 워크플로우가 꺼지지 않았는지 주기적으로 확인하고, 꺼졌으면 다시 켠다.
 - 스케줄 실행은 최소 5분 간격이고 정시 근처에는 지연이 잦다. 더 촘촘한 감시가 필요해지면 Better Stack 무료 플랜 등을 검토한다.
 
