@@ -35,17 +35,18 @@ flowchart TB
     odcloud["공공데이터포털 odcloud<br/>청약홈 분양정보 · 경쟁률/당첨가점"]
     rtms["공공데이터포털 apis.data.go.kr<br/>국토부 아파트 매매 실거래가"]
     applyhome["청약홈 웹사이트<br/>applyhome.co.kr (공고 상세 HTML)"]
-    github["GitHub<br/>소스 · Actions CI/CD"]
+    github["GitHub<br/>소스 · Actions CI/CD · Uptime"]
+    obs["Sentry · PostHog<br/>에러 추적 · 행동 분석"]
 
     user -- "가점 계산 · 공고 탐색 (HTTPS)" --> blue
-    blue -- "로그인 · 토큰 갱신 · 연결 해제" --> kakao
-    blue -- "주소→좌표 · 좌표→시도" --> kakao
+    blue -- "로그인 · 주소↔좌표" --> kakao
     user -. "지도 SDK 직접 로드" .-> kakao
     blue -- "공고 · 경쟁률 조회" --> odcloud
     blue -- "실거래가 조회" --> rtms
     blue -- "공고 상세 스크래핑" --> applyhome
     dev -- "push / PR" --> github
-    github -- "Vercel 배포" --> blue
+    github -- "Vercel 배포 · 헬스체크" --> blue
+    blue -- "에러 · 이벤트 전송" --> obs
 ```
 
 ### C4 Level 2 — Container
@@ -60,7 +61,7 @@ flowchart TB
         spa["<b>브라우저 / PWA</b><br/>React 19 Client Components<br/>Tailwind v4 · Kakao Maps JS"]
         ls[("localStorage<br/>개인 데이터 저장 안 함<br/>(예전 키 정리만)")]
         ck[("httpOnly Cookies<br/>세션 · 카카오 토큰 · 약관 동의")]
-        sw["Service Worker<br/>(설치 요건용, 캐시 없음)"]
+        sw["Service Worker<br/>(설치 요건 · 오프라인 안내 화면만 캐시)"]
     end
 
     subgraph vercel["Vercel"]
@@ -72,6 +73,7 @@ flowchart TB
 
     db[("<b>Supabase Postgres</b><br/>subscription_scores · favorites<br/>Drizzle ORM / postgres-js")]
     ext["외부 API<br/>카카오 · odcloud · RTMS · 청약홈"]
+    obs["Sentry · PostHog"]
 
     user --> spa
     spa -. 예전 키 삭제 .-> ls
@@ -81,6 +83,7 @@ flowchart TB
     app <--> dc
     app -- "TCP (pooler, prepare:false)" --> db
     dc -- "HTTPS" --> ext
+    app -- "/monitoring · /ingest 프록시" --> obs
 ```
 
 ### C4 Level 3 — Component (Next.js App 내부)
@@ -143,44 +146,83 @@ flowchart LR
     I_db --> X_db[("Supabase")]
 ```
 
-### 최종 소프트웨어 아키텍처
+### 최종 소프트웨어 아키텍처 — 인프라
 
-어떤 기술로, 어디서 돌고, 데이터는 어디에 두는지 한눈에 보는 그림입니다.
+서비스가 **어떤 클라우드 위에서, 어떻게 연결되어 돌아가는지** 보는 그림입니다.
 
 ```mermaid
 flowchart TB
-    subgraph CLIENT["💻 Client — 브라우저 / PWA"]
-        WEB["<b>React 19 · TypeScript</b><br/>Tailwind CSS v4 · Pretendard"]
-        MAP["Kakao Maps JS SDK"]
-        STORE[("Cookie · local/sessionStorage")]
+    USER(["👤 사용자<br/>모바일 · PC 브라우저 / PWA"])
+
+    subgraph VERCEL["▲ Vercel — Production (blue-snowy.vercel.app)"]
+        EDGE["<b>Edge Network</b><br/>HTTPS · CDN 캐시 (s-maxage)"]
+        MW["<b>Edge Middleware</b><br/>카카오 토큰 자동 갱신"]
+        FN["<b>Serverless Functions</b> (Node.js)<br/>Next.js 16 — 페이지 SSR · /api/*"]
+        DC[("Data Cache<br/>외부 API 응답")]
+        RW["Rewrites / Tunnel<br/>/ingest · /monitoring"]
+        ENV["Environment Variables<br/>(API 키 · DB URL)"]
     end
 
-    subgraph VERCEL["▲ Vercel — Hosting"]
-        CDN["Edge Network / CDN"]
-        MW["Edge Middleware<br/>토큰 자동 갱신"]
-        NEXT["<b>Next.js 16 App Router</b><br/>Server Components · Route Handlers /api/*"]
-        CACHE[("Next Data Cache")]
+    subgraph SUPA["🟢 Supabase (AWS, Free plan)"]
+        POOL["Supavisor<br/>Transaction Pooler :6543"]
+        PG[("<b>PostgreSQL</b><br/>subscription_scores · favorites")]
     end
 
-    subgraph BACK["Backend Services"]
-        PG[("<b>Supabase PostgreSQL</b><br/>Drizzle ORM · postgres.js<br/>가점 이력 · 즐겨찾기")]
-        KAKAO["<b>Kakao OAuth 2.0</b><br/>로그인 · 토큰 · 연결 해제"]
-        EXT["<b>외부 데이터 API</b><br/>공공데이터포털 odcloud (공고·경쟁률)<br/>국토부 실거래가 · Kakao Local · 청약홈"]
+    subgraph SAAS["🌐 외부 API (SaaS / 공공)"]
+        KAKAO["Kakao<br/>OAuth · Local · Maps"]
+        GOV["공공데이터포털<br/>odcloud · 국토부 RTMS"]
+        AH["청약홈 웹"]
     end
 
-    subgraph DEVOPS["⚙️ CI/CD"]
-        GH["GitHub"] --> CI["Actions CI<br/>build · lint"] --> CD["Actions CD<br/>Vercel CLI"]
+    subgraph OBS["📈 모니터링"]
+        SENTRY["Sentry<br/>에러 추적"]
+        PH["PostHog<br/>사용자 행동 분석"]
     end
 
-    WEB --- STORE
-    WEB --> MAP
-    WEB -- HTTPS --> CDN --> MW --> NEXT
-    NEXT <--> CACHE
-    NEXT --> PG
-    NEXT --> KAKAO
-    CACHE --> EXT
-    CD -- 배포 --> VERCEL
+    subgraph GH["🐙 GitHub"]
+        REPO["Repository<br/>main · feature/*"]
+        CI["Actions: CI<br/>PR → build · lint"]
+        CD["Actions: CD<br/>main push → Vercel 배포"]
+        UP["Actions: Uptime<br/>10분마다 헬스체크"]
+        SEC[("Secrets / Variables<br/>prd environment")]
+        ISSUE["Issues<br/>장애 알림"]
+    end
+
+    USER -- HTTPS --> EDGE --> MW --> FN
+    USER -. "지도 SDK" .-> KAKAO
+    FN <--> DC
+    FN -- "postgres.js (TLS, IPv4)" --> POOL --> PG
+    FN --> KAKAO
+    DC --> GOV & AH & KAKAO
+    EDGE --> RW
+    RW --> SENTRY & PH
+    FN -. "서버 에러" .-> SENTRY
+
+    REPO --> CI
+    REPO --> CD
+    SEC -- "env sync (Vercel API)" --> ENV
+    CD -- "vercel build · deploy --prod" --> FN
+    CD -. "소스맵 업로드" .-> SENTRY
+    UP -- "GET / · /api/health/db" --> EDGE
+    UP -- "실패 시 생성 · 복구 시 close" --> ISSUE
 ```
+
+| 구성 요소 | 서비스 | 설정 · 특징 | 근거 |
+|---|---|---|---|
+| 호스팅 | Vercel (Production 1개, 도메인 `blue-snowy.vercel.app`) | Edge Network(CDN·TLS) + Edge Middleware + Serverless Functions(Node.js) | `.github/workflows/cd.yml`, `lib/site.ts` |
+| 캐시 | Vercel CDN · Next Data Cache | API 응답 `s-maxage`, 외부 API `revalidate` / `unstable_cache` | `lib/announcements.ts`, `lib/rtms.ts` |
+| DB | Supabase PostgreSQL (AWS, Free plan) | **Transaction Pooler(:6543)** 로만 접속 — 직접 연결은 IPv6 전용이라 Vercel에서 불가. `max:1`, `prepare:false` | `lib/db/index.ts`, `docs/technical/issue-101-score-sync-error.md` |
+| 인증 | Kakao OAuth 2.0 | 토큰은 httpOnly 쿠키, Middleware가 만료 5분 전 갱신 | `lib/auth/*`, `middleware.ts` |
+| 외부 데이터 | 공공데이터포털(odcloud, RTMS) · Kakao Local · 청약홈 | 서버에서만 호출(API 키 보호), 결과 캐시 | `lib/*.ts` |
+| 에러 모니터링 | Sentry | 브라우저 이벤트는 `/monitoring` 터널 경유, CD에서 소스맵 업로드 | `next.config.ts`, `instrumentation.ts` |
+| 행동 분석 | PostHog | `/ingest` 리버스 프록시 경유 (광고 차단기 우회) | `next.config.ts`, `lib/analytics.ts` |
+| CI | GitHub Actions (`ci.yml`) | PR마다 build · lint | `.github/workflows/ci.yml` |
+| CD | GitHub Actions (`cd.yml`) | main push → Secrets를 Vercel env로 동기화 → `vercel build` → `deploy --prod` | `.github/workflows/cd.yml` |
+| 가동 감시 | GitHub Actions (`uptime.yml`) | 10분마다 `/` · `/api/health/db` 확인 → 실패 시 `uptime-alert` 이슈, Supabase 무료 플랜 일시정지 방지 | `.github/workflows/uptime.yml` |
+| 비밀값 | GitHub Secrets(prd) → Vercel Env | 코드·저장소에 키 없음 | `cd.yml` |
+| (미사용) | Docker | `Dockerfile` · `docker-compose.yml` — 자체 호스팅용, 현재 배포 경로 아님 | 루트 |
+
+**기술 스택**
 
 | 영역 | 기술 | 역할 |
 |---|---|---|
@@ -191,8 +233,7 @@ flowchart TB
 | 인증 | Kakao OAuth 2.0 + httpOnly 쿠키 | 로그인 · 세션 |
 | 외부 데이터 | 공공데이터포털(odcloud, 국토부 RTMS) · Kakao Local/Maps · 청약홈 | 공고 · 경쟁률 · 실거래가 · 지도 |
 | 캐시 | Next Data Cache · Vercel CDN | 외부 API 호출 최소화 |
-| 호스팅 | Vercel (Serverless + Edge) | 운영 배포 |
-| CI/CD | GitHub Actions (`ci.yml`, `cd.yml`) | PR 빌드·린트 검사 → main 머지 시 자동 배포 |
+| 모니터링 | Sentry · PostHog | 에러 추적 · 사용자 행동 분석 |
 | 앱 | PWA (`manifest.ts`, `sw.js`) | 홈 화면 설치 |
 
 **주요 설계 결정**
