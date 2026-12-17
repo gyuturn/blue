@@ -92,14 +92,14 @@
 | GET | `/api/auth/me` | 세션 | 현재 사용자 | `auth/session.ts` | — |
 | POST | `/api/auth/logout` | 없음 (쿠키 삭제만) | 쿠키 삭제 | `auth/session.ts` | — |
 | POST | `/api/auth/withdraw` | 세션 + 카카오 재검증 | `verifyKakaoId` 후 DB 데이터 삭제 + 카카오 연결 해제 + 쿠키 삭제 | `auth/*` · `db` | — |
-| POST | `/api/scores` | 세션 | 가점 결과 저장 | `db` → `subscription_scores` | — |
+| POST | `/api/scores` | 세션 + 카카오 재확인 | 가점 결과 저장 | `db` → `subscription_scores` | — |
 | GET | `/api/scores/latest` | 세션 | 최근 가점 | `db` → `subscription_scores` | — |
 | GET | `/api/favorites` | 세션 | 즐겨찾기 목록 | `db` → `favorites` | — |
-| POST | `/api/favorites` | 세션 | 즐겨찾기 추가 | `db` → `favorites` | — |
+| POST | `/api/favorites` | 세션 + 카카오 재확인 | 즐겨찾기 추가 | `db` → `favorites` | — |
 | DELETE | `/api/favorites/[id]` | 세션 | 즐겨찾기 삭제 | `db` → `favorites` | — |
 | GET | `/api/health/db` | 공개 | DB 연결 진단 + 조치 힌트 | `db` · `dbHealth.ts` | — |
 
-> "세션" = `blue_session` 쿠키를 파싱만 함 (`getSession()`, 서명 검증 없음) → 점검 포인트 #1. 탈퇴만 카카오 토큰으로 사용자 ID를 재검증한다.
+> "세션" = `blue_session` 쿠키의 HMAC-SHA256 서명·만료를 검증 (`getSession()`, #176). "카카오 재확인" = access token으로 `kapi /v2/user/me` 회원번호를 확인해 탈퇴(연결 끊기)된 다른 기기 세션의 쓰기를 막는다 (#139, 카카오 장애 시에는 통과). 탈퇴도 같은 방식으로 재검증한다.
 
 ### B. 서버 Data Cache (외부 API)
 
@@ -122,7 +122,7 @@
 
 | 쿠키 | 내용 | 수명 |
 |---|---|---|
-| `blue_session` | `{ id, nickname, profileImage }` JSON (서명 없음) | 7일 |
+| `blue_session` | `base64url({ v, id, nickname, profileImage, exp })` `.` `base64url(HMAC-SHA256)` — `SESSION_SECRET`(없으면 `KAKAO_CLIENT_SECRET` 파생 키)로 서명 | 7일 (exp와 동일) |
 | `blue_access_token` | 카카오 access token | `expires_in` |
 | `blue_refresh_token` | 카카오 refresh token (`sameSite: strict`) | 로그인 시 7일, 갱신 시 `refresh_token_expires_in` (없으면 7일) |
 | `blue_token_expires_at` | 만료 epoch(초) | 7일 |
@@ -141,6 +141,7 @@
 | `KAKAO_CLIENT_ID` | ✓ | OAuth (지오코딩 폴백) | 로그인 불가 | ✓ | ✗ |
 | `KAKAO_CLIENT_SECRET` | ✓ | OAuth | 로그인 불가 | ✓ | ✗ |
 | `KAKAO_REDIRECT_URI` | ✓ | OAuth | 로그인 불가 | ✓ | ✗ |
+| `SESSION_SECRET` | 권장 | 세션 쿠키 서명 (서버 전용) | `KAKAO_CLIENT_SECRET` 파생 키로 대체(경고 로그), 운영에서 둘 다 없으면 로그인 불가 | ✓ | ✓ |
 | `PUBLIC_DATA_API_KEY` | ✓ | odcloud (RTMS 폴백) | Mock 공고, 경쟁률 off | ✓ | ✓ |
 | `RTMS_API_KEY` | 선택 | 국토부 실거래가 | `PUBLIC_DATA_API_KEY` 사용 | ✗ | ✓ |
 | `KAKAO_REST_API_KEY` | 선택 | 카카오 Local | `KAKAO_CLIENT_ID` 사용 | ✗ | ✓ |
@@ -168,7 +169,7 @@ flowchart LR
 
 README의 [점검 포인트](../../README.md#️-점검-포인트-코드-기준으로-발견된-항목) 표와 동일. 수정은 별도 이슈로 진행한다.
 
-1. 🔴 **세션 쿠키 위변조** — `getSession()`은 `blue_session`을 `JSON.parse`만 한다. 서명(HMAC)이나 서버 측 세션 조회가 없어 `id`를 바꾸면 `/api/scores*`, `/api/favorites*`(조회·추가·삭제)와 홈 `/`(최근 점수 카드·리다이렉트 판단)에서 다른 사용자 데이터에 접근할 수 있다. → 쿠키 서명 또는 access token으로 `kapi /v2/user/me` 재검증 권장.
+1. ✅ **세션 쿠키 위변조** — 해결 (#176): `blue_session`을 HMAC-SHA256으로 서명하고 `getSession()`이 서명·만료를 검증한다. 탈퇴 후 다른 기기 세션의 쓰기는 카카오 재확인으로 차단 (#139). 상세: [`issue-176-signed-session.md`](../technical/issue-176-signed-session.md)
 2. 🟡 CD env sync에 선택 변수 3개 누락 — Vercel 대시보드에 수동 설정되어 있는지 확인.
 3. 🟡 CI에 `npm test` 없음 — 가점 계산 회귀가 머지 게이트를 통과할 수 있음. 추가 시 CI Node를 22.6+로 올려야 한다.
    - 3-1. 🟡 CD env sync가 비밀값(`KAKAO_CLIENT_SECRET`, `DATABASE_URL`)을 `"type": "plain"`으로 저장.

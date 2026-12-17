@@ -66,6 +66,8 @@ jobs:
           sync_env "KAKAO_REDIRECT_URI" "${{ secrets.KAKAO_REDIRECT_URI }}"
           sync_env "PUBLIC_DATA_API_KEY" "${{ secrets.PUBLIC_DATA_API_KEY }}"
           sync_env "DATABASE_URL" "${{ secrets.DATABASE_URL }}"
+          # 세션 쿠키 서명 키 (#176) — 미등록이면 skip, 앱은 KAKAO_CLIENT_SECRET 파생 키로 대체 서명
+          sync_env "SESSION_SECRET" "${{ secrets.SESSION_SECRET }}"
           # 모니터링 (#166 Sentry, #167 PostHog) — 미등록이면 skip
           sync_env "NEXT_PUBLIC_SENTRY_DSN" "${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}"
           sync_env "NEXT_PUBLIC_POSTHOG_KEY" "${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}"

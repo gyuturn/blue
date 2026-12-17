@@ -268,7 +268,7 @@ flowchart TB
 
 | # | 심각도 | 내용 | 위치 |
 |---|---|---|---|
-| 1 | 🔴 | `blue_session` 쿠키가 **서명되지 않은 JSON** — 쿠키의 `id`를 바꾸면 타인의 점수·즐겨찾기 조회·추가·삭제, 홈(`/`) 최근 점수 카드 노출 가능 (탈퇴 API만 카카오 재검증) | `lib/auth/session.ts` `getSession()` |
+| 1 | ✅ | ~~`blue_session` 쿠키가 서명되지 않은 JSON~~ → HMAC-SHA256 서명 + 만료(exp) 검증으로 해결 (#176). 쓰기 API(점수 저장·즐겨찾기 추가)는 카카오 토큰으로 본인 재확인 (#139). 운영에 `SESSION_SECRET` 등록 권장 — 없으면 `KAKAO_CLIENT_SECRET` 파생 키로 대체 | `lib/auth/sessionToken.ts` · [설계](docs/technical/issue-176-signed-session.md) |
 | 2 | 🟡 | CD가 동기화하는 환경변수에 `RTMS_API_KEY` · `KAKAO_REST_API_KEY` · `NEXT_PUBLIC_KAKAO_JS_KEY` 없음 (Vercel 대시보드 수동 설정인지 확인 필요) | `.github/workflows/cd.yml` |
 | 3 | 🟡 | CI가 `npm test`를 돌리지 않음 — 가점 계산 회귀 테스트가 머지 게이트에 없음. 추가하려면 CI Node 20 → 22.6+ 상향 필요(`--experimental-strip-types`) | `.github/workflows/ci.yml` |
 | 3-1 | 🟡 | CD가 `KAKAO_CLIENT_SECRET` · `DATABASE_URL`을 Vercel에 `"type": "plain"`으로 저장 (encrypted/sensitive 아님) | `.github/workflows/cd.yml` |
@@ -290,7 +290,7 @@ npm test                     # 단위 테스트 (Node 22.6+ 필요)
 ```
 
 필요한 환경변수: `DATABASE_URL`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `PUBLIC_DATA_API_KEY`
-(선택: `RTMS_API_KEY`, `KAKAO_REST_API_KEY`, `NEXT_PUBLIC_KAKAO_JS_KEY`) — 키가 없어도 Mock 데이터로 화면은 뜹니다.
+(선택: `SESSION_SECRET` — 운영 권장, `RTMS_API_KEY`, `KAKAO_REST_API_KEY`, `NEXT_PUBLIC_KAKAO_JS_KEY`) — 키가 없어도 Mock 데이터로 화면은 뜹니다.
 
 ## 문서
 
