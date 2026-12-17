@@ -1,8 +1,8 @@
 /**
- * 서비스 기준 URL — robots.txt, sitemap.xml 등 절대 주소가 필요한 곳은 모두 여기서 가져온다.
+ * 서비스 기준 URL — robots.txt, sitemap.xml, 루트 레이아웃 metadataBase 등 절대 주소가 필요한 곳은 모두 여기서 가져온다.
  * 도메인을 바꿀 때(#155)는 환경변수 NEXT_PUBLIC_SITE_URL 또는 아래 기본값 한 곳만 바꾸면 된다.
  */
-const DEFAULT_SITE_URL = 'https://blue-snowy.vercel.app';
+const DEFAULT_SITE_URL = 'https://cheongyak.kro.kr';
 
 export function normalizeSiteUrl(raw: string | undefined): string {
   const value = raw?.trim();
