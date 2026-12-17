@@ -1,5 +1,8 @@
 # 시스템 아키텍처 설계
 
+> ⚠️ **초기 설계 문서 (superseded)** — Next.js 14 · Vercel KV · `/eligibility` 라우트 기준이라 현재 코드와 다릅니다.
+> 최신 구조는 [c4-architecture.md](c4-architecture.md)와 [README](../../README.md#아키텍처)를 보세요.
+
 ## 개요
 
 청약 메이트는 Next.js 14 App Router 기반의 풀스택 웹 애플리케이션으로, 사용자가 청약 자격 여부를 판정받고, 가점을 계산하며, 공공데이터 API를 통해 실시간 청약 공고를 확인할 수 있는 서비스입니다.

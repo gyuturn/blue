@@ -1,24 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import Disclaimer from '@/components/Disclaimer';
-import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getSubscriptionMonths } from '@/lib/calculator';
+import { calcHomelessStartDate, calculateTotalScore, calculateSpecialSupply, formatMonthsAsPeriod, getRecognizedSubscriptionMonths, calculateSubscriptionBreakdown } from '@/lib/calculator';
 import { useCountUp } from '@/hooks/useCountUp';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
-import { useLocalStorageItem } from '@/hooks/useLocalStorage';
 import {
-  CALC_DRAFT_KEY,
-  LAST_SCORE_KEY,
   isEligibilityInput,
-  parseSavedScore,
   refreshInput,
   scorePostBody,
-  serializeSavedScore,
 } from '@/lib/scoreStorage';
 import { saveScoreToAccount } from '@/lib/scoreSync';
+import { checkDeposit } from '@/lib/subscriptionRules';
+import { track, trackResultViewed } from '@/lib/analytics';
 import type { EligibilityInput, ScoreResult, SpecialSupplyEligibility, StoredScoreData } from '@/types';
 import type { SessionUser } from '@/types/auth';
 
@@ -29,8 +26,6 @@ function ResultContent() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'expired' | 'failed'>('idle');
   // "다시 시도"를 누를 때마다 올려 저장 effect를 다시 실행한다
   const [saveAttempt, setSaveAttempt] = useState(0);
-  const [lastScoreRaw, setLastScoreRaw] = useLocalStorageItem(LAST_SCORE_KEY);
-  const [, setDraftRaw] = useLocalStorageItem(CALC_DRAFT_KEY);
   // 홈의 "결과 다시 보기"로 들어온 경우 새 계산이 아니므로 다시 저장하지 않는다
   const fromSaved = searchParams.get('from') === 'saved';
 
@@ -74,22 +69,26 @@ function ResultContent() {
     } catch {}
   }, [data, router]);
 
+  // 결과 확인 (#167) — 같은 결과(data 파라미터)에 대해 한 번만, 점수는 10점 구간으로만 보낸다
+  const viewedDataRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!data || fromSaved || !data.storable) return;
-    setDraftRaw(null);
-    setLastScoreRaw(serializeSavedScore(data.input, Date.now()));
-  }, [data, fromSaved, setLastScoreRaw, setDraftRaw]);
+    if (!data) return;
+    const key = searchParams.get('data');
+    if (viewedDataRef.current === key) return;
+    viewedDataRef.current = key;
+    trackResultViewed(data.scoreResult.totalScore);
+  }, [data, searchParams]);
 
-  const savedOnDevice = useMemo(() => {
-    const saved = parseSavedScore(lastScoreRaw);
-    return !!data && !!saved && JSON.stringify(saved.input) === JSON.stringify(data.input);
-  }, [data, lastScoreRaw]);
+  // 화면에 들어온 뒤 로그인이 만료됐으면 저장하지 못했다고 알려 다시 로그인하게 한다
+  const sessionExpired = sessionUser === null && !!data && !fromSaved && data.storable;
 
   useEffect(() => {
     if (!data || fromSaved || !data.storable || sessionUser === undefined || sessionUser === null) return;
     let cancelled = false;
     saveScoreToAccount(scorePostBody(data.input)).then((outcome) => {
-      if (!cancelled) setSaveStatus(outcome);
+      if (cancelled) return;
+      setSaveStatus(outcome);
+      if (outcome === 'saved') track('score_saved');
     });
     return () => {
       cancelled = true;
@@ -110,9 +109,16 @@ function ResultContent() {
   return (
     <ResultView
       data={data}
-      showDeviceSaved={sessionUser === null && savedOnDevice}
       showAccountSaved={!!sessionUser && saveStatus === 'saved'}
-      saveError={!sessionUser ? null : saveStatus === 'expired' || saveStatus === 'failed' ? saveStatus : null}
+      saveError={
+        sessionExpired
+          ? 'expired'
+          : !sessionUser
+            ? null
+            : saveStatus === 'expired' || saveStatus === 'failed'
+              ? saveStatus
+              : null
+      }
       retrying={!!sessionUser && saveStatus === 'saving' && saveAttempt > 0}
       onRetrySave={() => {
         setSaveStatus('saving');
@@ -143,13 +149,22 @@ function homelessReason(input: EligibilityInput): string {
 }
 
 function subscriptionReason(input: EligibilityInput): string {
-  if (!input.subscriptionStartDate) return '가입일을 입력하지 않았어요';
+  const b = calculateSubscriptionBreakdown(input);
+  const spouseNote = b.spouse > 0 ? ` · 배우자 통장 ${b.spouse}점 포함` : '';
+  if (!input.subscriptionStartDate) return `가입일을 입력하지 않았어요${spouseNote}`;
   const [y, m] = input.subscriptionStartDate.split('-').map(Number);
-  const months = getSubscriptionMonths(input.subscriptionStartDate);
-  return y && m && months !== null
-    ? `${y}년 ${m}월에 가입 (가입 ${formatMonthsAsPeriod(months)})`
-    : '가입일을 확인하지 못했어요';
+  const r = getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate);
+  if (!y || !m || r === null) return `가입일을 확인하지 못했어요${spouseNote}`;
+  const base = `${y}년 ${m}월에 가입 (가입 ${formatMonthsAsPeriod(r.elapsed)})`;
+  const own = r.capped ? `${base} → 점수에는 ${formatMonthsAsPeriod(r.recognized)}만 인정` : base;
+  return b.spouse > 0 ? `${own} · 본인 ${b.own}점 + 배우자 통장 ${b.spouse}점 = ${b.total}점 (최대 17점)` : own;
 }
+
+const SPOUSE_NOTE =
+  '배우자 통장 점수는 민간 아파트 가점제 기준이에요. 혼인신고한 배우자의 통장이 유지 중이고 그 통장으로 당첨된 적이 없어야 해요';
+
+const MINOR_CAP_NOTE =
+  '미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 점수에 인정돼요. 19세 생일이 있는 달까지 미성년으로 계산했어요';
 
 const OWNER_NOTE = '집이 없는 세대만 신청할 수 있어요';
 
@@ -168,7 +183,6 @@ function marriageDescription(input: EligibilityInput, eligible: boolean): string
 
 function ResultView({
   data,
-  showDeviceSaved,
   showAccountSaved,
   saveError,
   retrying,
@@ -177,7 +191,6 @@ function ResultView({
   onAnnouncements,
 }: {
   data: { input: EligibilityInput; scoreResult: ScoreResult; specialSupply: SpecialSupplyEligibility };
-  showDeviceSaved: boolean;
   showAccountSaved: boolean;
   saveError: 'expired' | 'failed' | null;
   retrying: boolean;
@@ -187,6 +200,9 @@ function ResultView({
 }) {
   const { scoreResult, specialSupply, input } = data;
   const displayScore = useCountUp(scoreResult.totalScore);
+
+  const spouseBonus = calculateSubscriptionBreakdown(input).spouse;
+  const subscriptionCapped = !!getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate)?.capped;
 
   const scoreItems = [
     {
@@ -211,7 +227,13 @@ function ResultView({
       score: scoreResult.subscriptionScore,
       maxScore: 17,
       reason: subscriptionReason(input),
-      tip: '통장을 오래 유지할수록 점수가 올라요',
+      tip: [
+        subscriptionCapped ? MINOR_CAP_NOTE : '통장을 오래 유지할수록 점수가 올라요',
+        spouseBonus > 0 ? SPOUSE_NOTE : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      forceTip: spouseBonus > 0,
     },
   ];
 
@@ -241,7 +263,8 @@ function ResultView({
   ];
 
   return (
-    <main className="min-h-screen bg-white">
+    // ph-no-capture: 세션 녹화에서 결과 화면 전체를 제외한다 (정확한 점수·생년·혼인 기간 텍스트 보호, #167)
+    <main className="ph-no-capture min-h-screen bg-white">
       <div className="max-w-md mx-auto px-5 pt-4">
         <button
           onClick={onRecalculate}
@@ -274,20 +297,6 @@ function ResultView({
           <p className="mt-3 text-[15px] leading-relaxed text-gray-600">{scoreResult.positioning}</p>
         </section>
 
-        {showDeviceSaved && (
-          <div className="mb-6 flex items-center gap-2 rounded-2xl bg-gray-50 px-4 py-3">
-            <svg className="w-4 h-4 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
-            <span className="text-sm text-gray-700">이 기기에 저장했어요</span>
-            <a
-              href="/api/auth/kakao"
-              className="ml-auto whitespace-nowrap text-xs text-gray-500 hover:text-blue-600 hover:underline"
-            >
-              다른 기기에서도 보기
-            </a>
-          </div>
-        )}
         {showAccountSaved && (
           <div className="mb-6 flex items-center gap-2 rounded-2xl bg-gray-50 px-4 py-3">
             <svg className="w-4 h-4 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -300,8 +309,8 @@ function ResultView({
           <div className="mb-6 flex items-center gap-3 rounded-2xl bg-gray-50 px-4 py-3">
             <span className="text-sm text-gray-700">
               {saveError === 'expired'
-                ? '로그인이 만료돼 계정에 저장하지 못했어요. 이 기기에는 저장돼 있어요.'
-                : '계정에 저장하지 못했어요. 이 기기에는 저장돼 있어요.'}
+                ? '로그인이 만료돼 계정에 저장하지 못했어요.'
+                : '계정에 저장하지 못했어요.'}
             </span>
             {saveError === 'expired' ? (
               <a
@@ -341,11 +350,13 @@ function ResultView({
                   />
                 </div>
                 <p className="mt-2 text-sm text-gray-600">{item.reason}</p>
-                {item.score < item.maxScore && <p className="mt-0.5 text-xs text-gray-400">{item.tip}</p>}
+                {(item.score < item.maxScore || ('forceTip' in item && item.forceTip)) && <p className="mt-0.5 text-xs text-gray-400">{item.tip}</p>}
               </li>
             ))}
           </ul>
         </section>
+
+        <DepositSection region={input.region} balance={input.subscriptionBalance} />
 
         <section className="border-t border-gray-100 py-8">
           <h2 className="text-lg font-bold text-gray-900">특별공급도 확인해 보세요</h2>
@@ -395,6 +406,53 @@ function ResultView({
         </div>
       </div>
     </main>
+  );
+}
+
+function DepositSection({ region, balance }: { region: string; balance: number }) {
+  const rows = checkDeposit(region, balance);
+  return (
+    <section className="border-t border-gray-100 py-8">
+      <h2 className="text-lg font-bold text-gray-900">민간 아파트 1순위 예치금</h2>
+      <p className="mt-1 text-sm text-gray-500">
+        점수와는 별개예요. 민간 아파트 1순위가 되려면 통장에 이 금액 이상이 있어야 해요. 아파트 위치가 아니라 내
+        주소지 기준이에요.
+      </p>
+      {rows ? (
+        <>
+          <ul className="mt-5 space-y-2">
+            {rows.map((row) => (
+              <li
+                key={row.label}
+                className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 ${
+                  row.ok ? 'bg-blue-50' : 'bg-gray-50'
+                }`}
+              >
+                <div>
+                  <p className={`text-[15px] font-semibold ${row.ok ? 'text-gray-900' : 'text-gray-600'}`}>{row.label}</p>
+                  <p className="mt-0.5 text-xs text-gray-500">{row.required.toLocaleString('ko-KR')}만 원 이상</p>
+                </div>
+                <span
+                  className={`flex-shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    row.ok ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'
+                  }`}
+                >
+                  {row.ok ? '채웠어요' : `${row.shortfall.toLocaleString('ko-KR')}만 원 부족`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-gray-400">
+            내 통장 {balance.toLocaleString('ko-KR')}만 원 기준 · 가입기간 등 다른 1순위 조건과 정확한 기준은 공고문과
+            청약홈에서 확인하세요.
+          </p>
+        </>
+      ) : (
+        <p className="mt-5 rounded-2xl bg-gray-50 px-4 py-4 text-sm text-gray-600">
+          {!region && !(balance > 0) ? '사는 곳과 통장에 모인 돈을' : !region ? '사는 곳을' : '통장에 모인 돈을'} 입력하면 면적별로 1순위가 되는지 알려드려요.
+        </p>
+      )}
+    </section>
   );
 }
 

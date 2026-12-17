@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth/session';
+import { hasAgreedTerms, termsRequiredResponse } from '@/lib/auth/terms';
 import { db } from '@/lib/db';
 import { favorites } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!(await hasAgreedTerms())) {
+    return termsRequiredResponse();
   }
 
   const body = await request.json();

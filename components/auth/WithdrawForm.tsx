@@ -2,27 +2,19 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CALC_DRAFT_KEY, LAST_SCORE_KEY, SYNC_DISMISSED_KEY } from '@/lib/scoreStorage';
-import { LEGACY_REGION_KEY } from '@/lib/regions';
-
-// 이 기기에 남은 개인 데이터 — 탈퇴 성공 후 함께 지운다
-const DEVICE_KEYS = [LAST_SCORE_KEY, CALC_DRAFT_KEY, SYNC_DISMISSED_KEY, 'blue_favorites', LEGACY_REGION_KEY];
-
-// 결과 화면이 탭 단위로 남기는 점수·입력값 (같은 탭에서 이동하므로 직접 지운다)
-const SESSION_KEYS = ['scoreData'];
+import { clearAccountDeviceData } from '@/lib/deviceStorage';
+import { resetAnalytics } from '@/lib/analytics';
 
 const DELETED_ITEMS = [
   '저장된 청약 가점 계산 기록',
   '즐겨찾기한 공고',
   '이 기기의 이용약관·개인정보 처리방침 동의 기록 (다시 로그인하면 새로 동의받아요)',
   '카카오 계정 연결 (다시 쓰려면 새로 가입해요)',
-  '이 기기에 저장된 점수·입력 기록',
 ];
 
 function clearDeviceData() {
   try {
-    for (const key of DEVICE_KEYS) window.localStorage.removeItem(key);
-    for (const key of SESSION_KEYS) window.sessionStorage.removeItem(key);
+    clearAccountDeviceData();
   } catch {
     // 저장소 접근이 막힌 환경 — 서버 쪽 삭제는 이미 끝났으므로 무시한다
   }
@@ -49,6 +41,7 @@ export default function WithdrawForm({ nickname }: { nickname: string }) {
         return;
       }
       clearDeviceData();
+      resetAnalytics(); // 탈퇴한 사용자의 분석 id를 이 기기에서 끊는다 (#167)
       alert(
         body.kakaoUnlinked === false
           ? '탈퇴가 완료됐어요. 저장된 정보는 모두 삭제했어요.\n\n다만 카카오 계정 연결은 끊지 못했어요. 카카오톡 > 설정 > 카카오계정 > 연결된 서비스 관리에서 "청약 메이트"를 직접 연결 끊기 해 주세요.'
@@ -65,7 +58,8 @@ export default function WithdrawForm({ nickname }: { nickname: string }) {
     <div>
       <h1 className="text-xl font-bold text-gray-900">회원탈퇴</h1>
       <p className="mt-1 text-sm text-gray-500">
-        {nickname}님, 탈퇴하면 아래 정보가 바로 삭제되고 되돌릴 수 없어요.
+        {/* ph-no-capture: 닉네임을 세션 녹화에서 제외 (#169) */}
+        <span className="ph-no-capture">{nickname}</span>님, 탈퇴하면 아래 정보가 바로 삭제되고 되돌릴 수 없어요.
       </p>
 
       <ul className="mt-6 space-y-2 rounded-2xl border border-gray-100 bg-white p-5 text-sm text-gray-700 shadow-sm">

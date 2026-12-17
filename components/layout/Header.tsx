@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
 import KakaoLoginButton from '@/components/auth/KakaoLoginButton';
 import UserProfileDropdown from '@/components/auth/UserProfileDropdown';
+import AnalyticsIdentify from '@/components/analytics/AnalyticsIdentify';
 
 export default async function Header() {
   const user = await getSession();
@@ -27,7 +28,10 @@ export default async function Header() {
 
         <div className="shrink-0">
           {user ? (
-            <UserProfileDropdown user={user} />
+            <>
+              <AnalyticsIdentify userId={user.id} />
+              <UserProfileDropdown user={user} />
+            </>
           ) : (
             <KakaoLoginButton />
           )}

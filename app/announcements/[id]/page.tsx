@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useMemo } from 'react';
+import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
 import type { Announcement, StoredScoreData } from '@/types';
@@ -8,44 +8,97 @@ import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 import { Tooltip } from '@/components/ui/Tooltip';
-import { readLocalStorage } from '@/hooks/useLocalStorage';
-import { LAST_SCORE_KEY, parseSavedScore, toStoredScoreData } from '@/lib/scoreStorage';
+import { track } from '@/lib/analytics';
+
+type LoadState = 'loading' | 'ready' | 'notFound' | 'error';
 
 export default function AnnouncementDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-
-  const announcement = useMemo((): Announcement | null => {
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  // 로그인 사용자가 공고 목록에서 불러온 점수만 쓴다 (#175: 비로그인 기기 저장 없음).
+  // 첫 렌더는 항상 로딩 스피너라 서버/클라이언트 값이 달라도 hydration 불일치가 없다.
+  const [scoreData] = useState<StoredScoreData | null>(() => {
+    if (typeof window === 'undefined') return null;
     try {
-      const stored = sessionStorage.getItem('selectedAnnouncement');
-      if (!stored) return null;
-      const parsed = JSON.parse(stored) as Announcement;
-      return parsed.id === id ? parsed : null;
+      const stored = sessionStorage.getItem('scoreData');
+      return stored ? (JSON.parse(stored) as StoredScoreData) : null;
     } catch {
       return null;
     }
-  }, [id]);
+  });
+  const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [retryKey, setRetryKey] = useState(0);
 
-  const scoreData = useMemo((): StoredScoreData | null => {
-    try {
-      const stored = sessionStorage.getItem('scoreData');
-      if (stored) return JSON.parse(stored) as StoredScoreData;
-    } catch {}
-    const saved = parseSavedScore(readLocalStorage(LAST_SCORE_KEY));
-    return saved ? toStoredScoreData(saved.input, saved.savedAt) : null;
-  }, []);
-
+  // 공유 링크·직접 진입 지원 (#193): id로 공고 단건을 조회한다
   useEffect(() => {
-    if (!announcement) {
-      router.push('/announcements');
-    }
-  }, [announcement, router]);
+    let cancelled = false;
+    fetch(`/api/announcements?id=${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ data?: Announcement[] }>;
+      })
+      .then((json) => {
+        if (cancelled) return;
+        const found = (json.data ?? []).find((a) => a.id === id) ?? null;
+        setAnnouncement(found);
+        setLoadState(found ? 'ready' : 'notFound');
+        // 공유 링크·직접 진입으로 상세를 본 경우 (#167)
+        if (found) track('announcement_detail_viewed');
+      })
+      .catch(() => {
+        if (!cancelled) setLoadState('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, retryKey]);
 
-  if (!announcement) {
+  // 공유 링크로 바로 들어온 경우 history.back()은 사이트 밖으로 나가므로 목록으로 보낸다
+  const goToList = () => router.push('/announcements');
+
+  if (loadState === 'loading') {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen" role="status" aria-label="공고 불러오는 중">
         <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
       </div>
+    );
+  }
+
+  if (loadState !== 'ready' || !announcement) {
+    const isError = loadState === 'error';
+    return (
+      <main className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center">
+          <p className="text-lg font-bold text-gray-900 mb-2">
+            {isError ? '공고를 불러오지 못했어요' : '공고를 찾을 수 없어요'}
+          </p>
+          <p className="text-sm text-gray-500 mb-6">
+            {isError
+              ? '잠시 후 다시 시도해 주세요.'
+              : '마감되어 목록에서 내려갔거나 잘못된 주소일 수 있어요.'}
+          </p>
+          <div className="space-y-2">
+            {isError && (
+              <button
+                onClick={() => {
+                  setLoadState('loading');
+                  setRetryKey((k) => k + 1);
+                }}
+                className="w-full py-3 border border-gray-200 text-gray-700 rounded-2xl font-semibold text-sm hover:bg-gray-50 transition-colors"
+              >
+                다시 시도
+              </button>
+            )}
+            <button
+              onClick={goToList}
+              className="w-full py-3 bg-blue-600 text-white rounded-2xl font-semibold text-sm hover:bg-blue-700 transition-colors"
+            >
+              공고 목록으로 이동
+            </button>
+          </div>
+        </div>
+      </main>
     );
   }
 
@@ -64,7 +117,7 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
         {/* 헤더 */}
         <div className="mb-6">
           <button
-            onClick={() => router.back()}
+            onClick={goToList}
             className="flex items-center gap-1 text-gray-500 hover:text-gray-700 text-sm mb-4"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,7 +242,7 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
             </button>
           )}
           <button
-            onClick={() => router.back()}
+            onClick={goToList}
             className="w-full py-3.5 border border-gray-200 text-gray-600 rounded-2xl font-semibold text-sm hover:bg-gray-50 transition-colors"
           >
             목록으로 돌아가기

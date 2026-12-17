@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .claude/settings.local.json
+
+# Sentry managed tunnel route (generated in Vercel builds, #166)
+/app/sentry-tunnel/

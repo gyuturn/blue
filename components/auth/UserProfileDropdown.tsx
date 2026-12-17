@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import type { SessionUser } from '@/types/auth';
+import { clearAccountDeviceData } from '@/lib/deviceStorage';
+import { resetAnalytics } from '@/lib/analytics';
 
 interface Props {
   user: SessionUser;
@@ -24,6 +26,12 @@ export default function UserProfileDropdown({ user }: Props) {
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
+    // 공용 기기에 점수·입력값(sessionStorage)과 예전 저장 키가 남지 않게 한다 (#175, #185)
+    try {
+      clearAccountDeviceData();
+    } catch {}
+    // 분석 익명 id를 새로 발급해 같은 기기의 다음 사용자와 섞이지 않게 한다 (#167)
+    resetAnalytics();
     window.location.reload();
   };
 
@@ -31,7 +39,8 @@ export default function UserProfileDropdown({ user }: Props) {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg hover:bg-gray-100 transition-colors"
+        // ph-no-capture: 닉네임·프로필 이미지를 세션 녹화에서 제외 (#169)
+        className="ph-no-capture flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg hover:bg-gray-100 transition-colors"
       >
         {user.profileImage ? (
           // eslint-disable-next-line @next/next/no-img-element

@@ -127,10 +127,88 @@ export function formatMonthsAsPeriod(months: number): string {
   return `${years}년 ${remaining}개월`;
 }
 
-export function calculateSubscriptionScore(startDate: string, now: Date = new Date()): number {
-  const months = getSubscriptionMonths(startDate, now);
-  if (months === null) return 1;
-  return subscriptionScoreFromMonths(months);
+/** 월 인덱스: YYYY-MM → y*12 + (m-1). 잘못된 값이면 null */
+export function monthIndex(ym: string): number | null {
+  if (!ym) return null;
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return null; // getSubscriptionMonths와 같은 기준
+  return y * 12 + (m - 1);
+}
+
+const M_2024_01 = 2024 * 12;
+
+/**
+ * 성년이 시작되는 달의 월 인덱스 (보수안)
+ * 생일의 '일'을 모르므로 19세 생일이 있는 달까지 미성년으로 보고, 그다음 달부터 성년으로 본다.
+ */
+export function adultStartIndex(birthDate: string): number | null {
+  const b = monthIndex(birthDate);
+  return b === null ? null : b + 19 * 12 + 1;
+}
+
+/**
+ * 가점용 청약통장 인정 가입기간 (주택공급에 관한 규칙 제10조제6항)
+ * 미성년자로서 가입한 기간: 2023.12.31 이전은 최대 2년, 2024.1.1 이후와 합쳐 최대 5년만 인정.
+ * 성년 이후 기간은 전부 인정. 생년월이 없으면 보정하지 않는다.
+ * 한계: 자녀 양육·형제자매 부양 세대주인 미성년자(제2조제2호의2 "성년자")는 반영하지 못한다.
+ */
+export function getRecognizedSubscriptionMonths(
+  startDate: string,
+  birthDate: string,
+  now: Date = new Date(),
+): { elapsed: number; recognized: number; capped: boolean } | null {
+  const elapsed = getSubscriptionMonths(startDate, now);
+  const join = monthIndex(startDate);
+  if (elapsed === null || join === null) return null;
+  const adultStart = adultStartIndex(birthDate);
+  if (adultStart === null || join >= adultStart) return { elapsed, recognized: elapsed, capped: false };
+
+  const nowIdx = now.getFullYear() * 12 + now.getMonth();
+  const minorEnd = Math.min(nowIdx, adultStart);
+  const pre = Math.max(0, Math.min(minorEnd, M_2024_01) - join);
+  const post = Math.max(0, minorEnd - Math.max(join, M_2024_01));
+  const minor = Math.min(60, Math.min(pre, 24) + post);
+  const adult = Math.max(0, nowIdx - adultStart);
+  const recognized = Math.min(elapsed, minor + adult);
+  return { elapsed, recognized, capped: recognized < elapsed };
+}
+
+export function calculateSubscriptionScore(startDate: string, now: Date = new Date(), birthDate = ''): number {
+  const r = getRecognizedSubscriptionMonths(startDate, birthDate, now);
+  if (r === null) return 1;
+  return subscriptionScoreFromMonths(r.recognized);
+}
+
+/**
+ * 배우자 청약통장 가산점 (주택공급에 관한 규칙 별표 1 비고 2, 2024.3.25 시행)
+ * 배우자 가입기간의 50%를 가입기간 점수표에 넣어 산정하고 최대 3점. 본인 점수와 합친 통장 점수는 17점 상한.
+ * 혼인신고한 배우자만, 배우자 통장이 공고일 현재 유지 중이고 그 통장으로 당첨된 적이 없어야 한다.
+ * 민영주택 일반공급 가점제 기준(노부모부양 특별공급·국민주택 순차제 제외).
+ * 배우자 통장에 미성년 상한(제10조제6항)이 적용되는지는 공식 해석 미확인이나,
+ * 3점 상한 구조상 결과가 같아 배우자 생년월은 받지 않는다.
+ */
+export function spouseBonusFromMonths(months: number | null): number {
+  if (months === null) return 0;
+  const half = Math.floor(Math.max(0, months) / 2);
+  if (half < 6) return 1;
+  if (half < 12) return 2;
+  return 3;
+}
+
+export function calculateSpouseBonus(spouseStartDate: string | undefined, now: Date = new Date()): number {
+  const start = monthIndex(spouseStartDate ?? '');
+  if (start === null || start > now.getFullYear() * 12 + now.getMonth()) return 0; // 미입력·잘못된 값·미래 가입월
+  return spouseBonusFromMonths(getSubscriptionMonths(spouseStartDate!, now));
+}
+
+/** 통장 점수 내역: 본인 + 배우자(기혼일 때만), 합계 17점 상한 */
+export function calculateSubscriptionBreakdown(
+  input: Pick<EligibilityInput, 'subscriptionStartDate' | 'birthDate' | 'isMarried' | 'spouseSubscriptionStartDate'>,
+  now: Date = new Date(),
+): { own: number; spouse: number; total: number } {
+  const own = calculateSubscriptionScore(input.subscriptionStartDate, now, input.birthDate);
+  const spouse = input.isMarried ? calculateSpouseBonus(input.spouseSubscriptionStartDate, now) : 0;
+  return { own, spouse, total: Math.min(17, own + spouse) };
 }
 
 /**
@@ -147,7 +225,7 @@ export function calculateTotalScore(input: EligibilityInput): ScoreResult {
     }
   }
   const dependentsScore = calculateDependentsScore(input.dependentsCount);
-  const subscriptionScore = calculateSubscriptionScore(input.subscriptionStartDate);
+  const subscriptionScore = calculateSubscriptionBreakdown(input).total;
   const totalScore = homelessScore + dependentsScore + subscriptionScore;
 
   let tier: ScoreResult['tier'];

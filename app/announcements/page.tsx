@@ -6,21 +6,20 @@ import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import type { Announcement, StoredScoreData } from '@/types';
-import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
+import { ANNOUNCEMENT_LOOKBACK_DAYS, getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
 import type { AnnouncementDetail } from '@/types';
 import { useFavorites } from '@/hooks/useFavorites';
+import { track } from '@/lib/analytics';
 import type { SessionUser } from '@/types/auth';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { getMapSearchUrl } from '@/lib/maps';
 import { KAKAO_JS_KEY } from '@/lib/kakaoMaps';
-import { readLocalStorage, useLocalStorageItem } from '@/hooks/useLocalStorage';
-import { hasDeviceScore } from '@/lib/home';
-import { ALL_REGION, INITIAL_REGION, LEGACY_REGION_KEY, REGION_OPTIONS, getRegionQuery } from '@/lib/regions';
+import { ALL_REGION, INITIAL_REGION, REGION_OPTIONS, getRegionQuery } from '@/lib/regions';
 import { LocationDeniedError, fetchUserRegion, getLocationPermission, getUserPosition, type UserPosition } from '@/lib/userLocation';
-import { LAST_SCORE_KEY, isEligibilityInput, parseSavedScore, toStoredScoreData } from '@/lib/scoreStorage';
+import { isEligibilityInput, toStoredScoreData } from '@/lib/scoreStorage';
 import { parseUnitArea, type MarketEstimate } from '@/lib/marketPrice';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 
@@ -68,6 +67,9 @@ export default function AnnouncementsPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  // 네트워크 오류·서버 오류를 '공고 0건'과 구분해 안내한다 (#194)
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedRegion, setSelectedRegion] = useState(INITIAL_REGION);
   // 사용자가 지역 칩을 직접 고르면 위치 결과로 덮어쓰지 않는다 (#137)
   const regionTouchedRef = useRef(false);
@@ -81,20 +83,19 @@ export default function AnnouncementsPage() {
   const [sessionUser, setSessionUser] = useState<SessionUser | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'map'>('all');
   const [scoreFromDB, setScoreFromDB] = useState(false);
-  const [lastScoreRaw] = useLocalStorageItem(LAST_SCORE_KEY);
   // 점수가 저장된 사용자에게는 메인(/)이 곧 이 화면이라 "홈으로"가 제자리로 돌아온다 (#111, #117)
-  const showHomeButton = !scoreData && !hasDeviceScore(lastScoreRaw);
+  const showHomeButton = !scoreData;
 
-  useEffect(() => {
-    try {
-      localStorage.removeItem(LEGACY_REGION_KEY);
-    } catch {
-      // 저장소 접근이 막힌 환경은 무시
-    }
-  }, []);
+  // 공고 상세(바텀시트) 열기 — 목록·지도 모두 여기로 연다 (#167)
+  const openDetail = (announcement: Announcement) => {
+    setSelectedAnnouncement(announcement);
+    track('announcement_detail_viewed');
+  };
 
   const authReady = sessionUser !== undefined;
-  const { favoriteIds, toggle: toggleFavorite } = useFavorites(authReady ? !!sessionUser : null);
+  // 비로그인은 공고 조회만 — 즐겨찾기 UI를 숨긴다 (#175)
+  const isLoggedIn = !!sessionUser;
+  const { favoriteIds, toggle: toggleFavorite } = useFavorites(authReady ? isLoggedIn : null);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -103,9 +104,19 @@ export default function AnnouncementsPage() {
       .catch(() => setSessionUser(null));
   }, []);
 
+  // 점수는 로그인 사용자만 — 이 탭에서 방금 계산한 점수(sessionStorage)를 먼저, 없으면 계정의 최근 기록 (#175)
   useEffect(() => {
+    if (sessionUser === undefined) return;
+    if (sessionUser === null) {
+      // 세션이 만료돼 비로그인이 된 탭에 이전 점수가 남아 상세 화면에 보이지 않게 한다
+      try {
+        sessionStorage.removeItem('scoreData');
+      } catch {}
+      setAuthChecked(true);
+      return;
+    }
+    let cancelled = false;
     const loadScore = async () => {
-      // 1) sessionStorage 우선
       try {
         const raw = sessionStorage.getItem('scoreData');
         if (raw) {
@@ -115,54 +126,55 @@ export default function AnnouncementsPage() {
         }
       } catch {}
 
-      // 2) 이 기기 기록과 (로그인 시) 계정 기록 중 더 최근 것
-      const saved = parseSavedScore(readLocalStorage(LAST_SCORE_KEY));
       let fromAccount: StoredScoreData | null = null;
       try {
-        const meRes = await fetch('/api/auth/me');
-        if (meRes.ok) {
-          const latestRes = await fetch('/api/scores/latest');
-          if (latestRes.status === 200) {
-            const latest = await latestRes.json();
-            if (isEligibilityInput(latest.inputSnapshot)) {
-              fromAccount = toStoredScoreData(latest.inputSnapshot, new Date(latest.createdAt).getTime());
-            }
+        const latestRes = await fetch('/api/scores/latest');
+        if (latestRes.status === 200) {
+          const latest = await latestRes.json();
+          if (isEligibilityInput(latest.inputSnapshot)) {
+            fromAccount = toStoredScoreData(latest.inputSnapshot, new Date(latest.createdAt).getTime());
           }
         }
       } catch {}
+      if (cancelled) return;
 
-      const fromDevice = saved ? toStoredScoreData(saved.input, saved.savedAt) : null;
-      const chosen =
-        fromDevice && (!fromAccount || fromDevice.savedAt >= fromAccount.savedAt) ? fromDevice : fromAccount;
-
-      if (chosen) {
+      if (fromAccount) {
         try {
-          sessionStorage.setItem('scoreData', JSON.stringify(chosen));
+          sessionStorage.setItem('scoreData', JSON.stringify(fromAccount));
         } catch {}
-        setScoreData(chosen);
-        setScoreFromDB(chosen === fromAccount);
+        setScoreData(fromAccount);
+        setScoreFromDB(true);
       }
-
-      // 3) 모두 없으면 점수 없이 공고 표시
+      // 점수가 없으면 점수 없이 공고 표시
       setAuthChecked(true);
     };
 
     loadScore();
-  }, [router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionUser]);
 
   useEffect(() => {
     // 위치로 지역이 바로 바뀌므로, 늦게 도착한 이전 지역 응답이 새 결과를 덮어쓰지 않게 한다
     let cancelled = false;
     const fetchData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const res = await fetch(`/api/announcements${getRegionQuery(selectedRegion)}`);
+        if (!res.ok) throw new Error(`announcements ${res.status}`);
         const json = await res.json();
         if (cancelled) return;
         setAnnouncements(json.data ?? []);
         setIsMock(json.isMock ?? false);
+        // 지역별 공고 목록 조회 (#167) — 취소된(늦게 온·StrictMode) 요청은 세지 않는다
+        track('announcement_viewed', { region: selectedRegion });
       } catch {
-        if (!cancelled) setAnnouncements([]);
+        if (!cancelled) {
+          setAnnouncements([]);
+          setLoadError(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -171,7 +183,7 @@ export default function AnnouncementsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedRegion]);
+  }, [selectedRegion, reloadKey]);
 
   // 위치 확인 → 내 시/도 (#137). 실패하면 전체 공고 그대로
   // fromButton: 사용자가 [위치 허용]을 눌렀으면 칩 선택 여부와 상관없이 내 시/도로 바꾸고, 실패 이유를 알려준다
@@ -290,7 +302,7 @@ export default function AnnouncementsPage() {
               <h1 className="text-2xl font-bold text-gray-900">청약 공고</h1>
               <p className="text-gray-500 text-sm mt-1">최신 <Tooltip term={TERM_MAP.gonggoPyo.term} definition={TERM_MAP.gonggoPyo.shortDef}>모집공고</Tooltip>를 확인하세요</p>
             </div>
-            {!loading && (
+            {!loading && !loadError && (
               isMock ? (
                 <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-medium">
                   샘플 데이터
@@ -319,8 +331,22 @@ export default function AnnouncementsPage() {
           </div>
         )}
 
-        {/* 가점 유도 배너 (점수 없을 때) */}
-        {!scoreData && (
+        {/* 로그인 유도 배너 (비로그인) — 비로그인은 공고 조회만 가능 (#175) */}
+        {!isLoggedIn && (
+          <div className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4">
+            <span className="text-sm text-blue-700">로그인하면 내 가점으로 맞춤 공고를 볼 수 있어요</span>
+            {/* API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다 */}
+            <a
+              href="/api/auth/kakao?returnTo=%2Fannouncements"
+              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+            >
+              로그인
+            </a>
+          </div>
+        )}
+
+        {/* 가점 유도 배너 (로그인했지만 점수 없을 때) */}
+        {isLoggedIn && !scoreData && (
           <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4">
             <div className="flex items-center gap-2">
               <span className="text-blue-500">📊</span>
@@ -363,12 +389,14 @@ export default function AnnouncementsPage() {
           >
             전체 공고
           </button>
+          {isLoggedIn && (
           <button
             onClick={() => { regionTouchedRef.current = true; setActiveTab('favorites'); }}
             className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1 ${activeTab === 'favorites' ? 'bg-red-500 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}
           >
             <span>♥</span> 즐겨찾기 {favoriteIds.length > 0 && <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'favorites' ? 'bg-white/20' : 'bg-red-100 text-red-500'}`}>{favoriteIds.length}</span>}
           </button>
+          )}
           {MAP_ENABLED && (
             <button
               onClick={() => { regionTouchedRef.current = true; setActiveTab('map'); }}
@@ -454,7 +482,7 @@ export default function AnnouncementsPage() {
         </div>
 
         {/* Mock data notice */}
-        {!loading && isMock && (
+        {!loading && !loadError && isMock && (
           <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl">
             <p className="text-xs text-amber-700">
               API 키를 설정하면 실제 데이터를 확인할 수 있어요. 현재는 샘플 데이터를 표시하고 있습니다.
@@ -473,12 +501,28 @@ export default function AnnouncementsPage() {
         )}
 
         {/* Announcements Map / List */}
-        {activeTab === 'map' && !loading ? (
+        {!loading && loadError ? (
+          <div className="text-center py-12" role="alert">
+            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
+              <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+            </div>
+            <p className="text-gray-700 font-medium">공고를 불러오지 못했어요</p>
+            <p className="text-gray-400 text-sm mt-1">인터넷 연결을 확인해 주세요</p>
+            <button
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold"
+            >
+              다시 시도
+            </button>
+          </div>
+        ) : activeTab === 'map' && !loading ? (
           <AnnouncementMap
             key={selectedRegion}
             region={selectedRegion}
             announcements={baseAnnouncements}
-            onOpenDetail={setSelectedAnnouncement}
+            onOpenDetail={openDetail}
             userPosition={userPosition}
             centerOnUser={selectedRegion === ALL_REGION || selectedRegion === userRegion}
           />
@@ -548,9 +592,9 @@ export default function AnnouncementsPage() {
                 key={item.id}
                 announcement={item}
                 scoreData={scoreData}
-                onSelect={setSelectedAnnouncement}
+                onSelect={openDetail}
                 isFavorite={favoriteIds.includes(item.id)}
-                onToggleFavorite={toggleFavorite}
+                onToggleFavorite={isLoggedIn ? toggleFavorite : undefined}
               />
             ))}
           </div>
@@ -559,7 +603,7 @@ export default function AnnouncementsPage() {
         {/* Total count */}
         {!loading && activeTab !== 'map' && filteredAnnouncements.length > 0 && (
           <p className="text-xs text-gray-400 text-center mt-4">
-            총 {filteredAnnouncements.length}건의 공고
+            총 {filteredAnnouncements.length}건의 공고 · 최근 {ANNOUNCEMENT_LOOKBACK_DAYS}일 모집공고 기준
           </p>
         )}
 
@@ -573,7 +617,7 @@ export default function AnnouncementsPage() {
             announcement={selectedAnnouncement}
             scoreData={scoreData}
             isFavorite={favoriteIds.includes(selectedAnnouncement.id)}
-            onToggleFavorite={toggleFavorite}
+            onToggleFavorite={isLoggedIn ? toggleFavorite : undefined}
           />
         </BottomSheet>
       )}
@@ -622,7 +666,8 @@ function AnnouncementCard({
   scoreData: StoredScoreData | null;
   onSelect: (a: Announcement) => void;
   isFavorite: boolean;
-  onToggleFavorite: (a: Announcement) => void;
+  // 없으면(비로그인) 하트 버튼을 숨긴다
+  onToggleFavorite?: (a: Announcement) => void;
 }) {
   const dday = getDday(announcement.subscriptionStartDate, announcement.subscriptionEndDate);
   const ddayBadge = getDdayBadgeStyle(dday);
@@ -648,7 +693,9 @@ function AnnouncementCard({
                 {ddayBadge.label}
               </span>
             )}
-            <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} />
+            {onToggleFavorite && (
+              <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} />
+            )}
           </div>
         </div>
 
@@ -775,7 +822,8 @@ function AnnouncementDetail({
   announcement: Announcement;
   scoreData: StoredScoreData | null;
   isFavorite: boolean;
-  onToggleFavorite: (a: Announcement) => void;
+  // 없으면(비로그인) 하트 버튼을 숨긴다
+  onToggleFavorite?: (a: Announcement) => void;
 }) {
   const [detail, setDetail] = useState<AnnouncementDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -814,7 +862,9 @@ function AnnouncementDetail({
               {ddayBadge.label}
             </span>
           )}
-          <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} size="md" />
+          {onToggleFavorite && (
+            <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(announcement)} size="md" />
+          )}
         </div>
       </div>
       <p className="text-sm text-gray-500 mb-4">{announcement.builder} · {announcement.region}</p>
@@ -859,7 +909,7 @@ function AnnouncementDetail({
           )}
           <InfoRow label="주택 유형" value={announcement.houseType} />
           {announcement.totalHouseholds !== undefined && (
-            <InfoRow label="총 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
+            <InfoRow label="총 공급 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
           )}
         </div>
       ) : (
@@ -867,7 +917,18 @@ function AnnouncementDetail({
           {/* 기본 정보 */}
           <div className="bg-gray-50 rounded-xl p-4 space-y-3 mb-4">
             <SectionLabel>기본 정보</SectionLabel>
-            {detail.totalSupply && <InfoRow label="공급 규모" value={detail.totalSupply} />}
+            {/* 목록 카드와 같은 값 (#191). 주택형별 세대수와 헷갈리지 않게 '총 공급 세대수'로 표기 */}
+            {announcement.houseType && <InfoRow label="주택 유형" value={announcement.houseType} />}
+            {announcement.region && <InfoRow label="지역" value={announcement.region} />}
+            {announcement.totalHouseholds !== undefined ? (
+              <InfoRow label="총 공급 세대수" value={`${announcement.totalHouseholds.toLocaleString()}세대`} />
+            ) : (
+              detail.totalSupply && <InfoRow label="총 공급 세대수" value={detail.totalSupply} />
+            )}
+            {announcement.totalHouseholds !== undefined && detail.totalSupply &&
+              detail.totalSupply.replace(/\D/g, '') !== String(announcement.totalHouseholds) && (
+                <InfoRow label="공급 규모" value={detail.totalSupply} />
+              )}
             {detail.constructor && <InfoRow label="시공사" value={detail.constructor} />}
             {detail.operator && <InfoRow label="시행사" value={detail.operator} />}
             {detail.moveInDate && <InfoRow label="입주 예정" value={detail.moveInDate} highlight />}
@@ -878,8 +939,21 @@ function AnnouncementDetail({
             <SectionLabel>청약 일정</SectionLabel>
             <div className="space-y-3 mt-3">
               {detail.announcementDate && <InfoRow label="모집공고일" value={detail.announcementDate} />}
-              {detail.schedule.map((s) => (
-                <div key={s.type} className="flex items-start gap-2 text-sm">
+              {detail.schedule.length === 0 && (
+                /* 청약홈 상세에서 접수 일정을 못 읽으면 목록 API 접수기간으로 대체, 그것도 없으면 안내 */
+                announcement.subscriptionStartDate ? (
+                  <InfoRow
+                    label="청약 접수"
+                    value={announcement.subscriptionEndDate && announcement.subscriptionEndDate !== announcement.subscriptionStartDate
+                      ? `${announcement.subscriptionStartDate} ~ ${announcement.subscriptionEndDate}`
+                      : announcement.subscriptionStartDate}
+                  />
+                ) : (
+                  <p className="text-xs text-gray-500">접수 일정은 아래 &lsquo;청약홈에서 직접 보기&rsquo;에서 확인해 주세요.</p>
+                )
+              )}
+              {detail.schedule.map((s, i) => (
+                <div key={`${s.type}-${i}`} className="flex items-start gap-2 text-sm">
                   <span className="text-gray-400 w-20 flex-shrink-0 text-xs pt-0.5">{s.type}</span>
                   <div>
                     <p className="text-gray-800 font-medium text-xs">{s.localDate || s.otherDate}</p>
@@ -905,7 +979,7 @@ function AnnouncementDetail({
                     <p className="text-xs font-semibold text-gray-800 mb-1">{u.type}</p>
                     {areaText && <p className="text-xs text-gray-500 mb-1">{areaText}</p>}
                     <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-600">
-                      <span>세대수 <span className="font-medium text-gray-800">{u.totalCount || '-'}</span></span>
+                      <span>공급 세대 <span className="font-medium text-gray-800">{u.totalCount || '-'}</span></span>
                       <span>분양가 <span className="font-medium text-gray-800">{u.price ? formatPriceKorean(u.price) : '-'}</span></span>
                     </div>
                     {area !== null && market.status !== 'off' && (

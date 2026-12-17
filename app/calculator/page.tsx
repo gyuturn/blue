@@ -4,23 +4,20 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import StepIndicator from '@/components/StepIndicator';
 import Disclaimer from '@/components/Disclaimer';
-import { useLocalStorageItem } from '@/hooks/useLocalStorage';
 import {
   calcHomelessStartDate,
   calcHomelessYearsFromPolicy,
   calculateTotalScore,
   formatMonthsAsPeriod,
+  calculateSpouseBonus,
+  getRecognizedSubscriptionMonths,
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
-import {
-  CALC_DRAFT_KEY,
-  parseCalcDraft,
-  refreshInput,
-  resultUrl,
-  serializeCalcDraft,
-} from '@/lib/scoreStorage';
+import { resultUrl } from '@/lib/scoreStorage';
+import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
+import { CALCULATOR_STEP_IDS, track } from '@/lib/analytics';
 
 const REGIONS = [
   '서울특별시',
@@ -45,6 +42,8 @@ const REGIONS = [
 const STEP_LABELS = ['집', '결혼', '가족', '청약통장', '사는 곳', '자녀'];
 
 const TOTAL_STEPS = STEP_LABELS.length;
+// 분석 이벤트용 단계 식별자 — STEP_LABELS와 같은 순서 (#167)
+const STEP_IDS = CALCULATOR_STEP_IDS;
 
 const defaultInput: EligibilityInput = {
   isHomeless: true,
@@ -63,27 +62,21 @@ const defaultInput: EligibilityInput = {
 
 type OnChange = <K extends keyof EligibilityInput>(key: K, value: EligibilityInput[K]) => void;
 
-function clampStep(step: number) {
-  return Math.min(Math.max(step, 1), TOTAL_STEPS);
-}
-
 export default function CalculatorPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [input, setInput] = useState<EligibilityInput>(defaultInput);
-  const [draftRaw, setDraftRaw] = useLocalStorageItem(CALC_DRAFT_KEY);
-  const draft = useMemo(() => parseCalcDraft(draftRaw), [draftRaw]);
-  // 이전 작성분이 있을 때 이어할지 정하기 전에는 draft를 덮어쓰지 않는다
-  const [resumeDecided, setResumeDecided] = useState(false);
-  const showResumeBanner = !!draft && !resumeDecided;
-
-  useEffect(() => {
-    if (!resumeDecided) return;
-    const pristine = step === 1 && JSON.stringify(input) === JSON.stringify(defaultInput);
-    if (!pristine) setDraftRaw(serializeCalcDraft(input, step));
-  }, [input, step, resumeDecided, setDraftRaw]);
+  // 입력값은 화면 상태에만 둔다 — 공용 기기에 개인 입력값을 남기지 않는다 (#185)
 
   const score = useMemo(() => calculateTotalScore(input), [input]);
+
+  // 계산기 진입 1회 (#167) — StrictMode 이중 실행에도 한 번만
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    track('calculator_started');
+  }, []);
 
   // 단계가 바뀌면 새 질문으로 초점을 옮겨 스크린리더가 질문을 읽게 한다 (첫 진입은 제외)
   const stepChangedRef = useRef(false);
@@ -95,20 +88,7 @@ export default function CalculatorPage() {
     document.getElementById('question-title')?.focus({ preventScroll: true });
   }, [step]);
 
-  const resumeDraft = () => {
-    if (!draft) return;
-    setInput(refreshInput(draft.input));
-    setStep(clampStep(draft.step));
-    setResumeDecided(true);
-  };
-
-  const startOver = () => {
-    setDraftRaw(null);
-    setResumeDecided(true);
-  };
-
   const updateInput: OnChange = (key, value) => {
-    setResumeDecided(true);
     setInput((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'birthDate' || key === 'isMarried' || key === 'marriageDate') {
@@ -123,7 +103,8 @@ export default function CalculatorPage() {
   };
 
   const handleNext = () => {
-    setResumeDecided(true);
+    const stepId = STEP_IDS[step - 1];
+    if (stepId) track('calculator_step_completed', { step: stepId });
     if (step < TOTAL_STEPS) {
       setStep((s) => s + 1);
       window.scrollTo({ top: 0 });
@@ -133,7 +114,6 @@ export default function CalculatorPage() {
   };
 
   const handleBack = () => {
-    setResumeDecided(true);
     if (step > 1) {
       setStep((s) => s - 1);
       window.scrollTo({ top: 0 });
@@ -168,29 +148,6 @@ export default function CalculatorPage() {
           </div>
         </div>
 
-        {showResumeBanner && draft && (
-          <div className="bg-blue-50 rounded-2xl p-4 mb-6">
-            <p className="text-sm font-semibold text-gray-900">지난번에 입력하던 내용이 있어요</p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              &lsquo;{STEP_LABELS[clampStep(draft.step) - 1]}&rsquo; 질문에서 멈췄어요
-            </p>
-            <div className="flex gap-2 mt-3">
-              <button
-                onClick={resumeDraft}
-                className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
-              >
-                이어서 하기
-              </button>
-              <button
-                onClick={startOver}
-                className="flex-1 py-2.5 rounded-xl bg-white text-gray-700 text-sm font-semibold hover:bg-gray-100 transition-colors"
-              >
-                처음부터
-              </button>
-            </div>
-          </div>
-        )}
-
         <div key={step} className="animate-fade-slide-in pb-6">
           {step === 1 && (
             <HomeStep
@@ -223,7 +180,12 @@ export default function CalculatorPage() {
               subscriptionStartDate={input.subscriptionStartDate}
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
+              monthlyPayment={input.monthlyPayment ?? 0}
               subscriptionScore={score.subscriptionScore}
+              region={input.region}
+              birthDate={input.birthDate}
+              isMarried={input.isMarried}
+              spouseSubscriptionStartDate={input.spouseSubscriptionStartDate ?? ''}
               onChange={updateInput}
             />
           )}
@@ -596,13 +558,6 @@ function FamilyStep({
   );
 }
 
-function getPaymentHint(count: number): string {
-  if (count <= 0) return '';
-  if (count >= 24) return '1순위 납입 횟수 조건을 채웠어요 (투기과열지구 등은 24번)';
-  if (count >= 12) return '수도권 1순위 납입 횟수(12번)를 채웠어요. 투기과열지구 등은 24번이 필요해요';
-  return '수도권 1순위는 12번 이상 내야 해요';
-}
-
 function formatWithComma(value: number): string {
   if (value <= 0) return '';
   return value.toLocaleString('ko-KR');
@@ -612,17 +567,29 @@ function AccountStep({
   subscriptionStartDate,
   subscriptionPaymentCount,
   subscriptionBalance,
+  monthlyPayment,
   subscriptionScore,
+  region,
+  birthDate,
+  isMarried,
+  spouseSubscriptionStartDate,
   onChange,
 }: {
   subscriptionStartDate: string;
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
+  monthlyPayment: number;
   subscriptionScore: number;
+  region: string;
+  birthDate: string;
+  isMarried: boolean;
+  spouseSubscriptionStartDate: string;
   onChange: OnChange;
 }) {
+  const recognized = getRecognizedSubscriptionMonths(subscriptionStartDate, birthDate);
+  const spouseBonus = isMarried ? calculateSpouseBonus(spouseSubscriptionStartDate) : 0;
   const [displayBalance, setDisplayBalance] = useState(formatWithComma(subscriptionBalance));
-  const paymentHint = getPaymentHint(subscriptionPaymentCount);
+  const paymentHint = getFirstPriorityPaymentHint(subscriptionPaymentCount, region);
   const initialMonths = getSubscriptionMonths(subscriptionStartDate);
   const [periodYears, setPeriodYears] = useState(
     initialMonths === null ? '' : String(Math.floor(initialMonths / 12)),
@@ -706,11 +673,41 @@ function AccountStep({
           : '가입기간을 비워 두면 가장 낮은 점수로 계산해요'} →{' '}
         <strong>{subscriptionScore}점</strong>
         <span className="text-blue-600"> / 17점</span>
+        {spouseBonus > 0 && <span className="text-blue-600"> (배우자 통장 +{spouseBonus}점 포함)</span>}
       </Note>
+      {recognized?.capped && (
+        <p className="mt-2 text-xs text-gray-500">
+          미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 인정돼서, 점수에는{' '}
+          {formatMonthsAsPeriod(recognized.recognized)}만 들어가요. 생일 날짜를 몰라 19세 생일이 있는 달까지
+          미성년으로 계산했어요.
+        </p>
+      )}
+      {isMarried && (
+        <div className="mt-6">
+          <FieldLabel htmlFor="spouseSubscriptionStartDate">배우자도 청약통장이 있나요? (선택) 가입한 해와 달</FieldLabel>
+          <input
+            id="spouseSubscriptionStartDate"
+            type="month"
+            value={spouseSubscriptionStartDate}
+            onChange={(e) => onChange('spouseSubscriptionStartDate', e.target.value)}
+            className={inputClass}
+          />
+          <p className="mt-1.5 text-xs text-gray-500">
+            {spouseSubscriptionStartDate && spouseBonus > 0
+              ? `배우자 통장으로 ${spouseBonus}점이 더해져요 (최대 3점, 통장 점수는 최대 17점). `
+              : spouseSubscriptionStartDate
+              ? '아직 오지 않은 달이라 계산하지 않았어요. '
+              : '배우자 통장 기간의 절반만큼 최대 3점이 더해져요. '}
+            혼인신고한 배우자만 해당하고, 배우자 통장이 유지 중이며 그 통장으로 당첨된 적이 없어야 해요. 민간 아파트
+            가점제 기준이에요.
+          </p>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-gray-500">점수는 가입기간으로만 계산해요(기혼이면 배우자 통장 기간도 일부 더해져요). 넣은 금액은 점수가 아니라 1순위 자격과 공공분양 당첨 순서에 쓰여요.</p>
 
       <div className="mt-8 space-y-6">
         <p className="text-sm text-gray-500">
-          아래 두 가지는 점수에 들어가지 않아요. 특별공급과 지역별 기준을 확인하는 데 써요.
+          아래 항목은 점수에 들어가지 않아요. 민간 아파트 1순위 예치금, 공공분양 1순위와 당첨 순서, 특별공급 자격을 확인하는 데 써요.
         </p>
         <div>
           <FieldLabel htmlFor="subscriptionPaymentCount">지금까지 몇 번 냈나요?</FieldLabel>
@@ -758,10 +755,38 @@ function AccountStep({
               : '민간 아파트는 지역·면적마다 필요한 금액이 달라요 (서울은 전용 85㎡ 이하 300만원, 모든 면적 1,500만원)'}
           </p>
         </div>
+
+        <div>
+          <FieldLabel htmlFor="monthlyPayment">한 달에 보통 얼마씩 넣나요? (선택)</FieldLabel>
+          <div className="relative">
+            <input
+              id="monthlyPayment"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={50}
+              value={monthlyPayment === 0 ? '' : monthlyPayment}
+              onChange={(e) => onChange('monthlyPayment', Math.max(0, Number(e.target.value) || 0))}
+              className={`${inputClass} pr-14`}
+              placeholder="예: 25"
+            />
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500">만원</span>
+          </div>
+          <p className="text-xs text-gray-500 mt-1.5">
+            {monthlyPayment > 25
+              ? '한 달에 25만원까지만 인정돼요 (2024년 11월 전에 낸 회차는 10만원까지). 공공분양 저축 총액은 이 기준으로 추정해요'
+              : '공공분양(전용 40㎡ 초과)은 모은 금액 순으로 뽑아요. 입력하면 인정 저축 총액을 추정해 드려요 (한 달 25만원까지, 2024년 11월 전 회차는 10만원까지 인정)'}
+          </p>
+        </div>
       </div>
 
       <WhyAsk>
         <p>청약통장을 오래 가지고 있을수록 점수가 올라가요. 낸 횟수가 아니라 처음 가입한 날부터의 기간으로 계산하고, 15년 이상이면 최대 17점이에요.</p>
+        <p className="mt-2">
+          매달 얼마씩 넣는지는 점수와 상관없어요. 대신 금액은 자격에 쓰여요. 민간 아파트는 통장에 모인 돈(예치금)이
+          지역·면적별 기준 이상이어야 1순위가 되고, 공공분양은 면적에 따라 넣은 횟수나 모은 금액(한 달 25만원까지 인정)이
+          많은 순서로 뽑아요.
+        </p>
       </WhyAsk>
     </div>
   );
