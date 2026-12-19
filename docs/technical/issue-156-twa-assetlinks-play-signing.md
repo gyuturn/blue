@@ -26,6 +26,31 @@ TWA는 Chrome이 Digital Asset Links로 "이 웹사이트가 이 앱을 소유�
 | #122 문서 「이후 작업」 | "Play Console 업로드 후, 앱 서명 키 SHA-256을 반영"이 아직 남아 있음 |
 | 저장소의 Android 프로젝트 | 없음. AAB는 PWABuilder로 외부에서 생성 |
 
+### 확인한 사실 (2026-12-17, Play Console)
+Play Console → 앱 무결성 → 앱 서명 화면에서 두 인증서를 내려받아 SHA-256을 직접 계산했다.
+
+| 인증서 | SHA-256 |
+|--------|---------|
+| **앱 서명 키** (Play가 사용자에게 배포할 때 서명) | `BA:62:47:3A:0E:F8:86:AD:AF:CC:60:64:5A:4D:20:0D:6E:AD:EE:DF:45:49:83:28:55:A5:92:1D:87:93:E2:A9` |
+| **업로드 키** (개발자가 AAB를 올릴 때 서명) | `32:5E:BB:72:89:B6:C3:F6:B4:AF:95:02:8A:E6:33:02:E4:B9:63:CB:37:7B:0E:4D:2C:F6:F5:E9:69:10:70:BF` |
+| 기존 assetlinks.json 값 (커밋 `8f0af00`, PWABuilder 키스토어) | `B1:48:9F:A6:47:8B:C2:AC:30:CD:98:E6:34:52:EE:C2:C6:CD:86:A9:0F:A3:CC:DC:2C:5A:BB:92:48:47:BB:A8` |
+
+- 기존 값 `B1:48:…:BB:A8`은 **업로드 키도 앱 서명 키도 아니다.** Play에서 받은 서명된 범용 APK에도 이 인증서는 없다. 그래서 assetlinks.json에서 뺐다.
+- 즉 지금까지 서버는 배포된 앱과 맞지 않는 지문만 내놓고 있었다. **원인 (a)가 확정됐다.**
+- 업로드 키가 PWABuilder zip의 `signing.keystore`(= `B1:48:…`)가 아니라는 뜻이기도 하다. 다음 AAB를 올릴 때는 SHA-256이 `32:5E:…:70:BF`인 키스토어가 필요하다(「재패키징 절차」 참고).
+
+Play Console → 앱 번들 탐색기에서 받은 **서명된 범용 APK** 안을 확인한 결과:
+
+| 항목 | 값 |
+|------|-----|
+| `asset_statements` | `blue-snowy.vercel.app` 사이트를 가리킴 |
+| `launchUrl` | `blue-snowy.vercel.app` |
+| `webManifestUrl` | `blue-snowy.vercel.app` |
+| 런처 이름 | 「복잡한 청약을 계산해, 사용자에 맞는 공고를 제공」 |
+| 「청약 메이트」 문자열 | APK 안에 없음 |
+
+→ TWA 호스트는 **`blue-snowy.vercel.app`으로 확정**됐다(원인 (b)의 전제). 런처 이름도 패키징 당시 값이 박혀 있어, 지금 `app/manifest.ts`의 `name`(「청약 메이트」)과 다르다. 웹 manifest를 고쳐도 설치된 앱 이름은 바뀌지 않는다. 호스트와 앱 이름은 둘 다 새 AAB로만 바꿀 수 있다.
+
 ## 설계
 
 ### 원인 분석
@@ -39,10 +64,10 @@ PWABuilder는 패키징할 때 서명 키(`signing.keystore`)를 만들고, 그 
 - 현재 지문 `B1:48:…:BB:A8`은 커밋 `8f0af00`에서 "(PWABuilder)"라는 메시지로 들어왔고, Play 업로드보다 앞선다. 그 뒤로 assetlinks.json을 바꾼 커밋은 없다(#122, #154는 다른 파일만 수정).
 - 두 호스트(`cheongyak.kro.kr`, `blue-snowy.vercel.app`)가 똑같은 문장을 내놓고 Google API도 정상으로 읽는다. 그런데 테스터는 `vercel.app` 주소에서도 검증에 실패했다. **호스트와 상관없이 실패한다면 남는 원인은 지문 불일치다.**
 
-저장소에서 확정할 수 없는 것: `B1:48:…`이 업로드 키인지 앱 서명 키인지는 Play Console에서 봐야 한다. 앱 서명 키를 PWABuilder 키로 직접 올렸다면(키 내보내기 업로드) 두 지문이 같을 수도 있다. 그런 경우라면 원인은 (a)가 아니다.
+~~저장소에서 확정할 수 없는 것: `B1:48:…`이 업로드 키인지 앱 서명 키인지는 Play Console에서 봐야 한다.~~ → 2026-12-17 확인: `B1:48:…`은 둘 다 아니다. 앱 서명 키 `BA:62:…:E2:A9`가 assetlinks.json에 없었으므로 **(a) 확정.**
 
-#### (b) TWA 호스트가 `blue-snowy.vercel.app`으로 패키징됨
-PWABuilder는 입력한 URL의 호스트를 TWA의 `host`로 쓴다. #122 문서에 `blue-snowy.vercel.app`을 PWABuilder로 점검했다고 되어 있고, 테스터가 본 주소창도 `vercel.app`이다. 따라서 AAB의 호스트는 `blue-snowy.vercel.app`일 가능성이 높다.
+#### (b) TWA 호스트가 `blue-snowy.vercel.app`으로 패키징됨 (2026-12-17 확정)
+PWABuilder는 입력한 URL의 호스트를 TWA의 `host`로 쓴다. #122 문서에 `blue-snowy.vercel.app`을 PWABuilder로 점검했다고 되어 있고, 테스터가 본 주소창도 `vercel.app`이다. Play의 서명된 범용 APK에서 `asset_statements`·`launchUrl`·`webManifestUrl`이 모두 `blue-snowy.vercel.app`을 가리키는 것을 확인했다(「확인한 사실 (2026-12-17)」).
 
 하지만 **(b)만으로는 지금 증상이 생기지 않는다.** `blue-snowy.vercel.app`에도 같은 assetlinks.json이 있으므로, 지문이 맞았다면 그 호스트에서 검증에 성공했을 것이다. (b)가 문제가 되는 경우는 다음과 같다:
 - #155로 `blue-snowy.vercel.app` → `cheongyak.kro.kr` 리다이렉트를 걸거나 옛 도메인을 내리면, 시작 URL이 다른 오리진으로 넘어가 다시 주소창이 생긴다.
@@ -60,9 +85,9 @@ PWABuilder는 입력한 URL의 호스트를 TWA의 `host`로 쓴다. #122 문서
 | assetlinks.json 형식, 패키지명, Content-Type | ✅ | |
 | 서버가 내놓는 지문 목록(Google API로도 확인) | ✅ | |
 | 현재 지문의 출처(PWABuilder가 준 값) | ✅ (커밋 이력) | |
-| 그 지문이 업로드 키인지 앱 서명 키인지 | | ✅ 앱 무결성 → 앱 서명 |
-| 앱 서명 키 SHA-256 실제 값 | | ✅ 앱 무결성 → 앱 서명 |
-| AAB의 `host`, `start_url`(launchUrl), `asset_statements`, `webManifestUrl` | | ✅ PWABuilder zip 또는 설치된 APK |
+| 그 지문이 업로드 키인지 앱 서명 키인지 | | ✅ 앱 무결성 → 앱 서명 (2026-12-17: 둘 다 아님) |
+| 앱 서명 키 SHA-256 실제 값 | | ✅ 앱 무결성 → 앱 서명 (2026-12-17 확인) |
+| AAB의 `host`, `start_url`(launchUrl), `asset_statements`, `webManifestUrl` | | ✅ 서명된 범용 APK (2026-12-17: `blue-snowy.vercel.app`) |
 | 기기의 검증 상태 | | ✅ `adb` |
 
 ### TWA 패키징 설정 확인 방법
@@ -91,15 +116,17 @@ PWABuilder는 입력한 URL의 호스트를 TWA의 `host`로 쓴다. #122 문서
 
 ```json
 "sha256_cert_fingerprints": [
-  "REPLACE_WITH_PLAY_APP_SIGNING_KEY_SHA256",
-  "B1:48:9F:A6:47:8B:C2:AC:30:CD:98:E6:34:52:EE:C2:C6:CD:86:A9:0F:A3:CC:DC:2C:5A:BB:92:48:47:BB:A8"
+  "BA:62:47:3A:0E:F8:86:AD:AF:CC:60:64:5A:4D:20:0D:6E:AD:EE:DF:45:49:83:28:55:A5:92:1D:87:93:E2:A9",
+  "32:5E:BB:72:89:B6:C3:F6:B4:AF:95:02:8A:E6:33:02:E4:B9:63:CB:37:7B:0E:4D:2C:F6:F5:E9:69:10:70:BF"
 ]
 ```
 
-| 위치 | 들어갈 값 | 어디서 |
+| 위치 | 값 | 어디서 |
 |------|-----------|--------|
-| 1번째 (`REPLACE_WITH_PLAY_APP_SIGNING_KEY_SHA256`) | **앱 서명 키** 인증서 SHA-256 | Play Console → 앱 무결성 → 앱 서명 → "앱 서명 키 인증서" → SHA-256 인증서 지문 |
-| 2번째 (`B1:48:…:BB:A8`) | **업로드 키** 인증서 SHA-256 (현재 값, PWABuilder 생성 키로 추정) | 같은 화면의 "업로드 키 인증서"와 일치하는지 확인 |
+| 1번째 (`BA:62:…:E2:A9`) | **앱 서명 키** 인증서 SHA-256 | Play Console → 앱 무결성 → 앱 서명 → "앱 서명 키 인증서" (2026-12-17 확인) |
+| 2번째 (`32:5E:…:70:BF`) | **업로드 키** 인증서 SHA-256 | 같은 화면의 "업로드 키 인증서" (2026-12-17 확인) |
+
+예전 2번째 값 `B1:48:…:BB:A8`(PWABuilder 키스토어)은 Play 배포 APK에 없는 인증서라 뺐다.
 
 - 형식: 대문자 16진수 2자리 × 32개를 `:`로 연결 (`AA:BB:…`, 95자).
 - JSON은 주석을 쓸 수 없어서 설명은 이 문서와 `tests/assetlinks.test.ts`에 둔다.
@@ -120,39 +147,40 @@ PWABuilder는 입력한 URL의 호스트를 TWA의 `host`로 쓴다. #122 문서
 | 옛 도메인을 내리거나 리다이렉트(#155) | 그 전에 새 호스트로 AAB 교체 | ✅ (먼저) |
 
 ### 재패키징 절차 (호스트를 `cheongyak.kro.kr`로 바꿀 때)
-1. 처음 패키징할 때 받은 PWABuilder zip의 `signing.keystore`와 `signing-key-info.txt`를 준비한다. **같은 업로드 키로 서명해야 Play가 받는다.** 키를 잃어버렸다면 Play Console → 앱 무결성 → 업로드 키 재설정을 요청한다.
+1. **업로드 키(SHA-256 `32:5E:…:70:BF`)** 키스토어와 비밀번호·별칭을 준비한다. **같은 업로드 키로 서명해야 Play가 받는다.** PWABuilder zip의 `signing.keystore`는 `B1:48:…`이라 업로드 키가 아니다(2026-12-17 확인). 후보 키스토어는 `keytool -list -v -keystore <파일>`로 SHA-256을 확인한다. 맞는 키를 찾지 못하면 Play Console → 앱 무결성 → 업로드 키 재설정을 요청하고, 새 업로드 키 지문을 assetlinks.json에 추가한다.
 2. PWABuilder에 `https://cheongyak.kro.kr` 입력 → Package For Stores → Android → 옵션:
    - Package ID: `com.blue.cheongyak` (변경 금지)
    - Host: `cheongyak.kro.kr`, Start URL: `/`, Manifest URL: `https://cheongyak.kro.kr/manifest.webmanifest`
+   - App name / Launcher name: 「청약 메이트」 (지금 APK의 런처 이름은 「복잡한 청약을 계산해, 사용자에 맞는 공고를 제공」)
    - App version code: 현재 Play에 올라간 값보다 크게
    - Signing key: **Use mine** → 1의 키스토어와 비밀번호·별칭
    - (선택) Fallback behavior: Custom Tabs, Display mode: standalone
-3. 받은 zip의 `assetlinks.json` 지문이 이 문서의 업로드 키 지문과 같은지 확인한다. 다르면 키를 잘못 쓴 것이다.
+3. 받은 zip의 `assetlinks.json` 지문이 업로드 키 지문 `32:5E:…:70:BF`와 같은지 확인한다. 다르면 키를 잘못 쓴 것이다. **zip의 assetlinks.json으로 서버 파일을 덮어쓰지 않는다**(앱 서명 키 지문이 빠진다).
 4. Play Console → 비공개 테스트 트랙 → 새 버전 → AAB 업로드 → 검토 및 출시.
 
 Bubblewrap CLI로 직접 빌드한다면 `twa-manifest.json`의 `host`, `startUrl`, `webManifestUrl`을 고치고 `bubblewrap update && bubblewrap build`를 실행한다. 이때도 키스토어는 같은 것을 쓴다.
 
 ## 영향 범위
-- 바뀌는 파일: `public/.well-known/assetlinks.json`(지문 자리 추가), 이 문서, `tests/assetlinks.test.ts`(형식 검사), #122 문서의 이후 작업 링크.
+- 바뀌는 파일: `public/.well-known/assetlinks.json`(앱 서명 키·업로드 키 지문으로 교체, PWABuilder 키스토어 지문 제거), 이 문서, `tests/assetlinks.test.ts`(지문 포함·형식 검사), #122 문서의 이후 작업 링크.
 - 가점 계산·공고·인증·DB 코드는 바뀌지 않는다. `vercel.json`(Content-Type, `max-age=86400`), `app/manifest.ts`도 그대로 둔다.
 - `/.well-known/*`는 CDN·Google에서 최대 1일 캐시된다. 지문을 고친 뒤 기기에 반영되기까지 시간이 걸릴 수 있다.
 
 ## 이후 작업 (사용자 진행)
 
 ### 1. 지문 확인 및 반영
-- [ ] Play Console → 앱 무결성 → 앱 서명에서 **앱 서명 키 인증서**와 **업로드 키 인증서**의 SHA-256 확인
-- [ ] 업로드 키 SHA-256이 `B1:48:9F:A6:…:48:47:BB:A8`과 같은지 확인. 다르면 2번째 값과 `tests/assetlinks.test.ts`의 `UPLOAD_KEY_SHA256`도 교체
-- [ ] `public/.well-known/assetlinks.json`의 `REPLACE_WITH_PLAY_APP_SIGNING_KEY_SHA256`을 앱 서명 키 SHA-256으로 교체
-- [ ] `npm test`가 통과하는지 확인(자리표시자·형식 검사)
+- [x] Play Console → 앱 무결성 → 앱 서명에서 **앱 서명 키 인증서**와 **업로드 키 인증서**의 SHA-256 확인 (2026-12-17)
+- [x] 업로드 키 SHA-256이 `B1:48:…`과 다름(`32:5E:…:70:BF`) → 2번째 값과 `tests/assetlinks.test.ts`의 `UPLOAD_KEY_SHA256` 교체, `B1:48:…` 제거
+- [x] `public/.well-known/assetlinks.json`의 자리표시자를 앱 서명 키 SHA-256(`BA:62:…:E2:A9`)으로 교체
+- [x] `npm test` 통과(자리표시자·형식·지문 포함 검사)
 - [ ] PR merge → CD 배포
 
 ### 2. 서버 반영 확인
-- [ ] `curl -s https://cheongyak.kro.kr/.well-known/assetlinks.json`에 지문 2개가 보인다
+- [ ] `curl -s https://blue-snowy.vercel.app/.well-known/assetlinks.json`(AAB 호스트)과 `https://cheongyak.kro.kr/...`에 지문 2개(`BA:62:…`, `32:5E:…`)가 보이고 `B1:48:…`은 없다
 - [ ] Google API가 새 지문을 읽는다(최대 1일 캐시):
   ```
   https://digitalassetlinks.googleapis.com/v1/assetlinks:check?source.web.site=https://blue-snowy.vercel.app&relation=delegate_permission/common.handle_all_urls&target.android_app.package_name=com.blue.cheongyak&target.android_app.certificate.sha256_fingerprint=<앱 서명 키 SHA-256>
   ```
-  → `"linked": true`. `source.web.site`는 AAB의 호스트로 바꿔 넣는다(`cheongyak.kro.kr`도 함께 확인).
+  → `"linked": true`. 지금 AAB의 호스트는 `blue-snowy.vercel.app`이다(`cheongyak.kro.kr`도 함께 확인).
 
 ### 3. 기기 확인 (`adb`)
 - [ ] 검증 상태 확인:
@@ -176,7 +204,9 @@ Bubblewrap CLI로 직접 빌드한다면 `twa-manifest.json`의 `host`, `startUr
 - [ ] "웹 도메인이 앱과 연결되어 있지 않아 딥 링크 1개가 작동하지 않을 수 있음" 경고가 사라졌다(재검사까지 시간이 걸릴 수 있음. 앱 번들 탐색기 → 딥 링크 화면에서 확인)
 - [ ] 경고가 남아 있다면, 그 화면에 표시된 도메인이 assetlinks.json을 서빙하는 도메인인지 확인
 
-### 5. 해결되지 않으면 (b) 대응
-- [ ] 설치된 APK에서 `apksigner`로 인증서 SHA-256을 확인하고 assetlinks.json과 비교(설계 「TWA 패키징 설정 확인 방법」)
-- [ ] 호스트가 `blue-snowy.vercel.app`이면 #155 진행 전에 `cheongyak.kro.kr`로 재패키징 → 새 AAB 업로드 → 비공개 테스트 트랙 재배포
+### 5. (b) 대응 — 새 AAB (호스트 `blue-snowy.vercel.app` 확정)
+- [x] 서명된 범용 APK에서 호스트·`launchUrl`·`webManifestUrl` 확인 → `blue-snowy.vercel.app` (2026-12-17)
+- [ ] 그때까지 `blue-snowy.vercel.app`을 리다이렉트하거나 내리지 않는다(#155에서 옛 도메인 처리 전에 확인)
+- [ ] 업로드 키(`32:5E:…:70:BF`) 키스토어 확보(없으면 업로드 키 재설정)
+- [ ] #155 진행 전에 `cheongyak.kro.kr` 호스트 + 런처 이름 「청약 메이트」로 재패키징 → 새 AAB 업로드 → 비공개 테스트 트랙 재배포
 - [ ] 테스터 안내문에 "첫 실행 때 'Chrome에서 실행 중' 안내가 한 번 뜰 수 있음"을 추가
