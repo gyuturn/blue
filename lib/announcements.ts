@@ -13,50 +13,57 @@ function formatDate(date: string): string {
   return date ?? '';
 }
 
-// 접수 상태 계산
+// 청약 일정은 한국 날짜 기준이다. 브라우저·서버(UTC) 시간대와 상관없이
+// "한국 시간 오늘"과 공고 날짜(YYYY-MM-DD)를 같은 기준(UTC 자정)으로 맞춰 일수를 센다 (#226)
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 한국 시간 기준 오늘 날짜의 UTC 자정 타임스탬프
+function kstTodayUtcMs(now: Date): number {
+  const kst = new Date(now.getTime() + KST_OFFSET_MS);
+  return Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+}
+
+// 'YYYY-MM-DD'(뒤에 시간이 붙어도 날짜만 사용)의 UTC 자정 타임스탬프, 형식이 다르면 NaN
+function dateOnlyUtcMs(date: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (!m) return NaN;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+// 접수 상태 계산 (한국 날짜 기준)
 export function getSubscriptionStatus(
   startDate: string,
   endDate: string,
+  now: Date = new Date(),
 ): SubscriptionStatus | '일정미정' {
   if (!startDate || !endDate) return '일정미정';
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const start = new Date(startDate);
-  const end = new Date(endDate);
+  const today = kstTodayUtcMs(now);
+  const start = dateOnlyUtcMs(startDate);
+  const end = dateOnlyUtcMs(endDate);
+  if (Number.isNaN(start) || Number.isNaN(end)) return '일정미정';
 
   if (today < start) return '접수예정';
   if (today > end) return '마감';
   return '접수중';
 }
 
-// D-day 계산 (음수: D-N 접수 시작 전, 0: D-day, 양수: 마감)
-export function getDday(startDate: string, endDate: string): string {
+// D-day 계산 (한국 날짜 기준)
+// 접수 전: 접수 시작까지 D-N, 접수 중: 마감까지 D-N (당일이면 D-day), 지나면 '마감'
+export function getDday(startDate: string, endDate: string, now: Date = new Date()): string {
   if (!startDate || !endDate) return '';
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = kstTodayUtcMs(now);
+  const start = dateOnlyUtcMs(startDate);
+  const end = dateOnlyUtcMs(endDate);
+  if (Number.isNaN(start) || Number.isNaN(end)) return '';
 
-  const start = new Date(startDate);
-  const end = new Date(endDate);
+  if (today > end) return '마감';
 
-  if (today < start) {
-    const diffMs = start.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return 'D-day';
-    return `D-${diffDays}`;
-  }
-
-  if (today > end) {
-    return '마감';
-  }
-
-  // 접수 중: 종료까지 남은 일수
-  const diffMs = end.getTime() - today.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return 'D-day';
-  return `D-${diffDays}`;
+  const target = today < start ? start : end;
+  const diffDays = Math.round((target - today) / DAY_MS);
+  return diffDays === 0 ? 'D-day' : `D-${diffDays}`;
 }
 
 // API SUBSCRPT_AREA_CODE_NM 필드는 단축명 사용 (서울, 경기, ...)
@@ -94,9 +101,6 @@ export const ANNOUNCEMENT_LOOKBACK_DAYS = 60;
 export const ANNOUNCEMENT_PAGE_SIZE = 100;
 // API 조건이 무시되는 등 예상 밖으로 많을 때를 위한 안전 상한 (최대 500건)
 export const ANNOUNCEMENT_MAX_PAGES = 5;
-
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // 조회 시작일 (한국 시간 기준 오늘 - N일, YYYY-MM-DD)
 export function getLookbackStartDate(now: Date = new Date(), days: number = ANNOUNCEMENT_LOOKBACK_DAYS): string {
