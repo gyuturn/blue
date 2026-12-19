@@ -349,6 +349,8 @@ export default function GuidePage() {
                 공고 보러 가기
               </Link>
             </div>
+            {/* 누르기 전에 로그인이 필요하다는 걸 알린다 (#227) */}
+            <p className="mt-4 text-xs text-blue-100">가점 계산은 카카오 로그인 후 이용할 수 있어요 · 공고는 로그인 없이 볼 수 있어요</p>
           </div>
         </section>
       </div>
