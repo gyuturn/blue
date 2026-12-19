@@ -69,9 +69,10 @@ jobs:
           # 세션 쿠키 서명 키 (#176) — 미등록이면 skip, 앱은 KAKAO_CLIENT_SECRET 파생 키로 대체 서명
           sync_env "SESSION_SECRET" "${{ secrets.SESSION_SECRET }}"
           # 모니터링 (#166 Sentry, #167 PostHog) — 미등록이면 skip
-          sync_env "NEXT_PUBLIC_SENTRY_DSN" "${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}"
-          sync_env "NEXT_PUBLIC_POSTHOG_KEY" "${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}"
-          sync_env "NEXT_PUBLIC_POSTHOG_HOST" "${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}"
+          # NEXT_PUBLIC_* 는 브라우저 번들에 그대로 들어가는 공개 값이라 Secret·Variable 어느 쪽에 등록해도 된다 (Secret 우선)
+          sync_env "NEXT_PUBLIC_SENTRY_DSN" "${{ secrets.NEXT_PUBLIC_SENTRY_DSN || vars.NEXT_PUBLIC_SENTRY_DSN }}"
+          sync_env "NEXT_PUBLIC_POSTHOG_KEY" "${{ secrets.NEXT_PUBLIC_POSTHOG_KEY || vars.NEXT_PUBLIC_POSTHOG_KEY }}"
+          sync_env "NEXT_PUBLIC_POSTHOG_HOST" "${{ secrets.NEXT_PUBLIC_POSTHOG_HOST || vars.NEXT_PUBLIC_POSTHOG_HOST }}"
 
       # sync 이전에 받은 env에는 방금 동기화한 값이 없으므로, 같은 배포의 빌드에 반영되도록 다시 받는다
       - name: Re-pull Vercel environment
