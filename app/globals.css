@@ -75,3 +75,26 @@ body {
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+/* 운영 대시보드 표 (#232) — 선은 셀 아래쪽에만 그어 겹치지 않게 한다 */
+.admin-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.admin-table th,
+.admin-table td {
+  border-bottom: 1px solid var(--color-gray-100);
+  padding: 9px 8px;
+  text-align: left;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.admin-table thead th {
+  color: var(--color-gray-600);
+  font-size: 12px;
+  font-weight: 500;
+}
+.admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}

@@ -94,3 +94,8 @@ export async function hashUserId(userId: string, subtle: SubtleCrypto = globalTh
 
 // 로그인 콜백이 남기는 1회용 표시 쿠키 — 로그인 직후 첫 화면에서 kakao_login_completed를 한 번만 보낸다
 export const LOGIN_EVENT_COOKIE = 'blue_login_event';
+
+// 운영 대시보드(#232) — 관리자 화면 방문은 서비스 지표(UV·PV·많이 본 화면)와 세션 녹화에서 뺀다
+export function isAdminPath(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
