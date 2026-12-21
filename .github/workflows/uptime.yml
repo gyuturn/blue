@@ -5,6 +5,7 @@ name: Uptime
 # - 실패하면 uptime-alert 라벨 이슈를 만들고(이미 열려 있으면 댓글만), 복구되면 댓글 후 닫는다
 # - 확인 주소: 저장소 변수 HEALTHCHECK_BASE_URL (없으면 운영 기본 주소)
 # - 주기적인 DB 요청이 Supabase 무료 플랜의 비활성 일시정지도 막아준다
+# - 장애를 감지한 실행은 실패(빨간색)로 끝낸다 (#232) — Actions 실행 기록만 봐도 장애 시점이 보이게
 
 on:
   schedule:
@@ -103,3 +104,20 @@ jobs:
           for n in $OPEN; do
             gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "✅ 복구 확인 ($NOW). 메인 페이지와 DB 상태 확인 모두 정상입니다."
           done
+
+      # 장애를 감지한 실행은 실패로 끝낸다 → run 결과 = 서비스 상태 (#232 운영 대시보드 타임라인·가동률)
+      # 위 단계에서 이슈 생성·댓글은 이미 끝났다. 단, 실패한 예약 실행마다 GitHub Actions 실패 알림(메일)이 추가로 간다
+      - name: Report status
+        if: always()
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          {
+            echo "## 가동 확인: ${STATUS:-unknown}"
+            echo
+            if [ -s failures.md ]; then cat failures.md; else echo "모든 확인 정상"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$STATUS" != "up" ]; then
+            echo "::error::서비스 가동 확인 실패 (status=${STATUS:-unknown})"
+            exit 1
+          fi

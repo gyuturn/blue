@@ -5,6 +5,7 @@ import posthog from 'posthog-js';
 import {
   getPostHogHosts,
   hashUserId,
+  isAdminPath,
   sanitizeProperties,
   sanitizeUrl,
   toScoreRange,
@@ -67,6 +68,8 @@ function ensureInit(): boolean {
     // 모든 이벤트에서 URL 쿼리(?data= 등)와 IP 속성을 정리한다
     before_send: (event) => {
       if (!event) return event;
+      // 운영 대시보드(/admin)에 있는 동안의 이벤트·녹화는 보내지 않는다 (#232)
+      if (isAdminPath(window.location.pathname)) return null;
       return {
         ...event,
         properties: sanitizeProperties(event.properties),

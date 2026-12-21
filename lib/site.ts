@@ -16,4 +16,4 @@ export const SITE_URL = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 export const PUBLIC_PATHS = ['/', '/announcements', '/guide', '/terms', '/privacy'] as const;
 
 /** 크롤링에서 제외할 경로 — API, 로그인 후 개인 화면 */
-export const DISALLOWED_PATHS = ['/api/', '/agree', '/withdraw', '/result'] as const;
+export const DISALLOWED_PATHS = ['/api/', '/agree', '/withdraw', '/result', '/admin'] as const;

@@ -27,3 +27,12 @@ export const favorites = pgTable('favorites', {
 
 export type Favorite = typeof favorites.$inferSelect;
 export type NewFavorite = typeof favorites.$inferInsert;
+
+// 역할이 필요한 사람만 행을 가진다 (#232) — 로그인 흐름은 이 테이블에 쓰지 않는다
+export const users = pgTable('users', {
+  kakaoId: text('kakao_id').primaryKey(),
+  role: text('role').notNull().default('user'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type User = typeof users.$inferSelect;
