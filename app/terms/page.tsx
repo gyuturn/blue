@@ -6,8 +6,8 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
-  const effectiveDate = '2026년 12월 16일';
-  const lastUpdated = '2026년 12월 16일';
+  const effectiveDate = '2026년 12월 22일';
+  const lastUpdated = '2026년 12월 22일';
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -105,8 +105,8 @@ export default function TermsPage() {
             <h2 className="text-base font-bold text-gray-900 mb-3">제6조 (회원탈퇴)</h2>
             <p className="text-gray-600">
               이용자는 언제든지 로그인 후 프로필 메뉴의 회원탈퇴를 통해 이용계약을 해지할 수 있습니다.
-              탈퇴 시 서버에 저장된 가점 계산 이력과 즐겨찾기 등 계정과 관련된 정보는 지체 없이 삭제되며
-              복구할 수 없습니다. 탈퇴한 기기의 약관 동의 기록도 삭제되어, 다시 이용하려면 약관에 새로 동의해야 합니다.
+              탈퇴 시 서버에 저장된 약관 동의 기록, 가점 계산 이력과 즐겨찾기 등 계정과 관련된 정보는 지체 없이 삭제되며
+              복구할 수 없습니다. 다시 이용하려면 약관에 새로 동의해야 합니다.
             </p>
           </section>
 

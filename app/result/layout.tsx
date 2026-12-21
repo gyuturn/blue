@@ -10,6 +10,6 @@ export default async function LoginGateLayout({ children }: { children: React.Re
   const session = await getSession();
   if (!session) return <LoginRequired />;
   // 레이아웃은 결과 쿼리(?data=)를 모르므로, 동의 후에는 계산기로 돌아가 다시 계산한다
-  if (!(await hasAgreedTerms())) redirect(agreeHref('/calculator'));
+  if (!(await hasAgreedTerms(session.id))) redirect(agreeHref('/calculator'));
   return children;
 }

@@ -13,7 +13,7 @@ export async function DELETE(
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  if (!(await hasAgreedTerms())) {
+  if (!(await hasAgreedTerms(session.id))) {
     return termsRequiredResponse();
   }
 

@@ -19,6 +19,8 @@
        └ DB 오류·테이블 없음   → 제한 모드: 공개 정보(헬스체크, 공개 저장소의 GitHub 이슈·배포)만 표시
 ```
 
+> #234에서 바뀜: 이제 로그인할 때마다 `users`에 행이 생긴다(`role` 기본값 `user`). 관리자 판정은 그대로 `role = 'admin'`이다. 테이블은 `lib/db/migrations`로 만든다.
+
 - `users` 테이블은 **역할이 필요한 사람만** 행을 가진다. 로그인 흐름에 DB 쓰기를 추가하지 않고, 새 개인정보도 수집하지 않는다.
 - 제한 모드는 DB 장애 중에도 장애 상황을 볼 수 있게 하려는 것이다. 보여주는 정보는 이미 공개된 것(`/`, `/api/health/db` 응답, 공개 저장소 이슈·Actions)뿐이다. Sentry·PostHog 데이터는 관리자 확인 없이는 절대 보여주지 않는다.
 - `/admin`은 `robots.txt` Disallow + `noindex` 메타.
@@ -35,9 +37,7 @@ CREATE TABLE users (
 
 적용(사용자 조치, DB 복구 후):
 
-```bash
-DATABASE_URL=... npx drizzle-kit push
-```
+`lib/db/migrations`의 SQL을 #234 문서의 순서대로 실행한다. `drizzle-kit push`는 기존 데이터를 채우지 않고 FK를 걸기 때문에 쓰지 않는다.
 
 이어서 Supabase SQL Editor에서:
 

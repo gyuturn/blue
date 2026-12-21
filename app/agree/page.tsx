@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { resolveReturnTo } from '@/lib/auth/returnTo';
+import { kakaoLoginHref, resolveReturnTo } from '@/lib/auth/returnTo';
 
 export default function AgreePage() {
   const [allAgreed, setAllAgreed] = useState(false);
@@ -37,6 +37,9 @@ export default function AgreePage() {
       if (res.ok) {
         const body: { redirectTo?: string } = await res.json();
         redirectTo = resolveReturnTo(body.redirectTo);
+      } else if (res.status === 401) {
+        // 로그인이 만료됐으면 다시 로그인한 뒤 동의받는다
+        redirectTo = kakaoLoginHref(returnTo);
       }
     } catch {
       // 네트워크 오류여도 기존처럼 홈으로 보낸다

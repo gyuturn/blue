@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
 import { db, describeDbError } from '@/lib/db';
-import { favorites, subscriptionScores } from '@/lib/db/schema';
+import { deleteAccount } from '@/lib/db/accounts';
 import { refreshAccessToken, unlinkKakaoUser, verifyKakaoId } from '@/lib/auth/kakao';
 import { getSession } from '@/lib/auth/session';
 import type { KakaoTokenResponse } from '@/types/auth';
@@ -103,12 +102,9 @@ export async function POST(request: NextRequest) {
   }
   const userId = verified.id;
 
-  // 2. 저장된 개인정보 삭제 — 둘 다 지워지거나 둘 다 남도록 트랜잭션으로 묶는다
+  // 2. 저장된 개인정보 삭제 — 점수·찜·약관 동의 이력·users를 한 트랜잭션으로 지운다
   try {
-    await db.transaction(async (tx) => {
-      await tx.delete(subscriptionScores).where(eq(subscriptionScores.userId, userId));
-      await tx.delete(favorites).where(eq(favorites.userId, userId));
-    });
+    await deleteAccount(db, userId);
   } catch (err) {
     console.error('[withdraw] DB 삭제 실패', describeDbError(err));
     // 쿠키를 지우지 않아 다시 시도할 수 있게 둔다

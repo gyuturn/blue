@@ -112,6 +112,44 @@ export function importSigningKey(resolved: SessionSecret): Promise<CryptoKey> {
   return cached;
 }
 
+// ---------- 공용 서명 (세션·약관 동의 쿠키) ----------
+
+/** `base64url(JSON).서명`. context는 서명에만 들어가므로 용도·사용자가 다르면 검증에 실패한다 */
+export async function signPayload(payload: unknown, key: CryptoKey, context = ''): Promise<string> {
+  const body = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(context + body)));
+  return `${body}.${bytesToBase64Url(signature)}`;
+}
+
+/**
+ * 서명과 형식이 맞을 때만 JSON 객체를 돌려준다.
+ * 서명 비교는 crypto.subtle.verify에 맡긴다 — 구현(Node: OpenSSL CRYPTO_memcmp)이 상수 시간 비교를 한다.
+ */
+export async function verifyPayload(
+  token: string | undefined | null,
+  key: CryptoKey,
+  context = '',
+): Promise<Record<string, unknown> | null> {
+  if (typeof token !== 'string' || token.length === 0 || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+
+  const signature = base64UrlToBytes(sig);
+  if (!signature || signature.length !== 32) return null;
+  const bytes = base64UrlToBytes(body);
+  if (!bytes) return null;
+
+  try {
+    const valid = await crypto.subtle.verify('HMAC', key, signature as BufferSource, encoder.encode(context + body));
+    if (!valid) return null;
+    const payload: unknown = JSON.parse(decoder.decode(bytes));
+    return typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- 발급·검증 ----------
 
 interface SessionPayload {
@@ -136,14 +174,11 @@ export async function signSessionToken(
     profileImage: user.profileImage,
     exp: now + SESSION_MAX_AGE,
   };
-  const body = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(body)));
-  return `${body}.${bytesToBase64Url(signature)}`;
+  return signPayload(payload, key);
 }
 
 /**
  * 서명·형식·만료를 모두 확인하고 통과한 경우에만 사용자 정보를 돌려준다.
- * 서명 비교는 crypto.subtle.verify에 맡긴다 — 구현(Node: OpenSSL CRYPTO_memcmp)이 상수 시간 비교를 한다.
  * 예전 형식(서명 없는 JSON)은 "."으로 나눈 조각이 2개가 아니거나 base64url이 아니라서 거부된다.
  */
 export async function verifySessionToken(
@@ -151,33 +186,8 @@ export async function verifySessionToken(
   key: CryptoKey,
   now: number = nowSeconds(),
 ): Promise<SessionUser | null> {
-  if (typeof token !== 'string' || token.length === 0 || token.length > 4096) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [body, sig] = parts;
-
-  const signature = base64UrlToBytes(sig);
-  if (!signature || signature.length !== 32) return null;
-  if (!BASE64URL_RE.test(body)) return null;
-
-  let valid = false;
-  try {
-    valid = await crypto.subtle.verify('HMAC', key, signature as BufferSource, encoder.encode(body));
-  } catch {
-    return null;
-  }
-  if (!valid) return null;
-
-  const bytes = base64UrlToBytes(body);
-  if (!bytes) return null;
-  let payload: unknown;
-  try {
-    payload = JSON.parse(decoder.decode(bytes));
-  } catch {
-    return null;
-  }
-  if (typeof payload !== 'object' || payload === null) return null;
-  const p = payload as Partial<SessionPayload>;
+  const p: Partial<SessionPayload> | null = await verifyPayload(token, key);
+  if (!p) return null;
   if (p.v !== PAYLOAD_VERSION) return null;
   if (typeof p.id !== 'string' || p.id.length === 0) return null;
   if (typeof p.nickname !== 'string' || typeof p.profileImage !== 'string') return null;

@@ -63,7 +63,7 @@ test('drizzle이 감싼 오류에서 코드를 꺼낸다', () => {
 });
 
 test('알려진 코드는 조치 안내, 모르는 코드는 로그 안내', () => {
-  assert.match(dbHealthHint('42P01'), /drizzle-kit push/);
+  assert.match(dbHealthHint('42P01'), /lib\/db\/migrations/);
   assert.match(dbHealthHint('ENOTFOUND'), /pooler/);
   assert.match(dbHealthHint('unknown'), /Vercel 로그/);
 });
