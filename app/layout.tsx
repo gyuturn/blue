@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import Header from "@/components/layout/Header";
+import BottomNav from "@/components/layout/BottomNav";
 import ServiceWorkerRegister from "@/components/layout/ServiceWorkerRegister";
 import LegacyStorageCleanup from "@/components/layout/LegacyStorageCleanup";
 import PostHogProvider from "@/components/analytics/PostHogProvider";
+import { getSession } from "@/lib/auth/session";
 import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -40,11 +42,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const isLoggedIn = !!(await getSession());
+
   return (
     <html lang="ko">
       <body
@@ -55,6 +59,7 @@ export default function RootLayout({
           <LegacyStorageCleanup />
           <Header />
           {children}
+          <BottomNav isLoggedIn={isLoggedIn} />
         </PostHogProvider>
       </body>
     </html>

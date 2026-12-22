@@ -395,8 +395,8 @@ function ResultView({
         <div className="h-44" />
       </div>
 
-      <div className="material-bottom fixed inset-x-0 bottom-0 z-20 pt-3">
-        <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="material-bottom fixed inset-x-0 bottom-(--tab-bar-height) z-20 pt-3">
+        <div className="max-w-md mx-auto px-5 pb-3">
           <button
             onClick={onAnnouncements}
             className="w-full rounded-2xl bg-blue-600 py-4 text-base font-semibold text-white pressable hover:bg-blue-700"

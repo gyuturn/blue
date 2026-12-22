@@ -52,6 +52,11 @@ body {
   color: var(--color-foreground);
 }
 
+/* 하단 탭 높이 (#246) — 화면 아래에 붙는 버튼은 이 높이만큼 띄운다 */
+:root {
+  --tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
 /*
  * 터치 반응·전환 (#242, #244) — 기준: .claude/skills/apple-design
  * 스프링 곡선은 감쇠 진동 식을 linear()로 옮긴 것. 미지원 브라우저는 cubic-bezier로 동작한다.
