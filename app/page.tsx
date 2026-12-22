@@ -137,7 +137,7 @@ export default async function HomePage({
               카카오로 로그인하고 점수 알아보기
             </a>
           )}
-          <p className="mt-2 text-center text-xs text-gray-400">
+          <p className="mt-2 text-center text-xs text-gray-600">
             {session ? '질문에 답하면 내 계정에 저장돼요' : '공고는 로그인 없이 볼 수 있어요'}
           </p>
         </div>

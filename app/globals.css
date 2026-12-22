@@ -63,7 +63,7 @@ body {
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
     --spring-smooth: linear(0, 0.110, 0.310, 0.503, 0.657, 0.771, 0.850, 0.904, 0.939, 0.962, 0.976, 0.985, 0.991, 0.994, 0.997, 0.998, 1);
-    }
+  }
 }
 
 body {

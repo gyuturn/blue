@@ -171,7 +171,10 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
     const close = (by: 'user' | 'history', velocity = 0) => {
       if (closing) {
         // 닫히는 중에 뒤로가기까지 누르면 더는 되살릴 수 없다
-        if (by === 'history') closing = 'history';
+        if (by === 'history') {
+          closing = 'history';
+          drag = null;
+        }
         return;
       }
       drag = null;
@@ -417,7 +420,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
             </svg>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-t-2xl pt-11">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-t-2xl pt-11 scroll-pt-14">{children}</div>
       </div>
     </div>
   );

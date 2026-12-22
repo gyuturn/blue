@@ -216,8 +216,8 @@ export default function CalculatorPage() {
           <p className="text-center text-sm font-medium text-gray-600 mb-2" aria-live="polite">
             {step <= 4 ? (
               <>
-                지금까지 예상 <span className="font-bold text-blue-600 tabular-nums">{scoreSoFar}점</span>
-                <span className="text-gray-500"> / 84점</span>
+                지금까지 예상 <span className="font-bold text-blue-700 tabular-nums">{scoreSoFar}점</span>
+                <span> / 84점</span>
               </>
             ) : (
               '이 질문은 점수와 상관없어요 · 특별공급 확인용'
