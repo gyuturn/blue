@@ -32,47 +32,130 @@ jobs:
           PROJECT_ID=$(cat .vercel/project.json | python3 -c "import sys,json; print(json.load(sys.stdin)['projectId'])")
           echo "Project ID: $PROJECT_ID"
 
+          VERCEL_API="https://api.vercel.com"
+          RESP=$(mktemp)
+
+          # Vercel API 호출: 응답 본문은 $RESP에만 담고(값이 로그에 남지 않게) HTTP 상태 코드를 출력한다
+          vercel_api() {
+            METHOD=$1
+            URL_PATH=$2
+            shift 2
+            curl -s --connect-timeout 10 --max-time 30 -o "$RESP" -w '%{http_code}' -X "$METHOD" "$VERCEL_API$URL_PATH" \
+              -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+              -H "Content-Type: application/json" "$@" || true
+          }
+
+          # 실패 원인 표시용: 값이 섞일 수 있는 message는 빼고 error.code만 꺼낸다
+          error_code() {
+            python3 -c "import sys,json; print(json.load(open(sys.argv[1]))['error']['code'])" "$RESP" 2>/dev/null || echo "unknown"
+          }
+
+          create_env() {
+            vercel_api POST "/v10/projects/$PROJECT_ID/env" \
+              -d "{\"key\": \"$1\", \"value\": \"$2\", \"type\": \"$3\", \"target\": [\"production\"]}"
+          }
+
+          # sync_env KEY VALUE [TYPE]
+          # TYPE: plain(기본) | sensitive(저장 후 조회 불가, vercel pull은 값 대신 "[SENSITIVE]"를 쓴다)
           sync_env() {
             KEY=$1
             VALUE=$2
+            TYPE=${3:-plain}
             # 값이 비어 있으면(시크릿 미등록) Vercel API 호출 없이 건너뛴다
             if [ -z "$VALUE" ]; then
               echo "skip $KEY (empty)"
               return 0
             fi
-            # 기존 env var ID 조회
-            ENV_ID=$(curl -sf "https://api.vercel.com/v9/projects/$PROJECT_ID/env?decrypt=false" \
-              -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" | \
-              python3 -c "import sys,json; envs=json.load(sys.stdin).get('envs',[]); match=[e['id'] for e in envs if e['key']=='$KEY' and 'production' in e.get('target',[])]; print(match[0] if match else '')")
 
-            if [ -n "$ENV_ID" ]; then
-              echo "Updating $KEY (id: $ENV_ID)"
-              curl -sf -X PATCH "https://api.vercel.com/v9/projects/$PROJECT_ID/env/$ENV_ID" \
-                -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
-                -H "Content-Type: application/json" \
-                -d "{\"value\": \"$VALUE\", \"type\": \"plain\", \"target\": [\"production\"]}"
-            else
-              echo "Creating $KEY"
-              curl -sf -X POST "https://api.vercel.com/v10/projects/$PROJECT_ID/env" \
-                -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
-                -H "Content-Type: application/json" \
-                -d "{\"key\": \"$KEY\", \"value\": \"$VALUE\", \"type\": \"plain\", \"target\": [\"production\"]}"
+            # 값 때문에 JSON이 깨지면 아무것도 바꾸지 않고 멈춘다 (삭제 후 재생성까지 실패해 변수가 사라지는 것을 막는다)
+            if ! printf '%s' "{\"value\": \"$VALUE\"}" | python3 -c "import sys,json; json.load(sys.stdin)" 2>/dev/null; then
+              echo "::error::$KEY 값에 JSON으로 보낼 수 없는 문자(줄바꿈·따옴표·백슬래시 등)가 있습니다"
+              return 1
             fi
-            echo "$KEY synced"
+
+            # 기존 env var의 ID와 타입 조회
+            CODE=$(vercel_api GET "/v9/projects/$PROJECT_ID/env?decrypt=false")
+            if [ "$CODE" != "200" ]; then
+              echo "::error::$KEY 조회 실패 (HTTP $CODE)"
+              return 1
+            fi
+            FOUND=$(python3 -c "import sys,json; envs=json.load(open(sys.argv[1])).get('envs',[]); match=[e['id']+' '+e['type'] for e in envs if e['key']==sys.argv[2] and 'production' in e.get('target',[])]; print(match[0] if match else '')" "$RESP" "$KEY")
+            ENV_ID=${FOUND%% *}
+            OLD_TYPE=${FOUND##* }
+
+            if [ -z "$ENV_ID" ]; then
+              echo "Creating $KEY ($TYPE)"
+              CODE=$(create_env "$KEY" "$VALUE" "$TYPE")
+              case "$CODE" in
+                2??) echo "$KEY synced"; return 0 ;;
+                *) echo "::error::$KEY 생성 실패 (HTTP $CODE, $(error_code))"; return 1 ;;
+              esac
+            fi
+
+            echo "Updating $KEY (id: $ENV_ID, $OLD_TYPE -> $TYPE)"
+            CODE=$(vercel_api PATCH "/v9/projects/$PROJECT_ID/env/$ENV_ID" \
+              -d "{\"value\": \"$VALUE\", \"type\": \"$TYPE\", \"target\": [\"production\"]}")
+            case "$CODE" in
+              2??)
+                # 성공으로 답하고 타입은 그대로 두는 경우까지 확인한다
+                NEW_TYPE=$(python3 -c "import sys,json; print(json.load(open(sys.argv[1])).get('type',''))" "$RESP")
+                if [ "$NEW_TYPE" = "$TYPE" ]; then
+                  echo "$KEY synced"
+                  return 0
+                fi
+                ;;
+              400|403|409|422) ;;
+              # 401·한도·서버 오류는 타입 변경 거부가 아니므로 기존 변수를 건드리지 않는다
+              *) echo "::error::$KEY 수정 실패 (HTTP $CODE, $(error_code))"; return 1 ;;
+            esac
+            if [ "$OLD_TYPE" = "$TYPE" ]; then
+              echo "::error::$KEY 수정 실패 (HTTP $CODE, $(error_code))"
+              return 1
+            fi
+
+            # 타입 변경이 거부됨 → 삭제 후 재생성. 떠 있는 배포는 배포 당시 값을 계속 쓰므로 영향이 없다
+            echo "Recreating $KEY as $TYPE (PATCH HTTP $CODE, $(error_code))"
+            CODE=$(vercel_api DELETE "/v9/projects/$PROJECT_ID/env/$ENV_ID")
+            case "$CODE" in
+              2??) ;;
+              *) echo "::error::$KEY 삭제 실패 (HTTP $CODE)"; return 1 ;;
+            esac
+            for ATTEMPT in 1 2 3; do
+              CODE=$(create_env "$KEY" "$VALUE" "$TYPE")
+              case "$CODE" in
+                2??) echo "$KEY synced"; return 0 ;;
+              esac
+              sleep 3
+            done
+            # 변수가 사라진 채로 끝나지 않도록 이전 타입으로 되돌리고 배포를 멈춘다
+            REASON="HTTP $CODE, $(error_code)"
+            CODE=$(create_env "$KEY" "$VALUE" "$OLD_TYPE")
+            case "$CODE" in
+              2??) echo "::error::$KEY 재생성 실패 ($REASON) — $OLD_TYPE 타입으로 복구했습니다" ;;
+              *) echo "::error::$KEY 재생성·복구 실패 ($REASON) — 지금 Vercel에 $KEY 가 없습니다. CD를 다시 실행하세요" ;;
+            esac
+            return 1
           }
 
+          # plain — 브라우저에 공개되거나 빌드할 때 vercel pull로 받아야 하는 값
           sync_env "KAKAO_CLIENT_ID" "${{ secrets.KAKAO_CLIENT_ID }}"
-          sync_env "KAKAO_CLIENT_SECRET" "${{ secrets.KAKAO_CLIENT_SECRET }}"
           sync_env "KAKAO_REDIRECT_URI" "${{ secrets.KAKAO_REDIRECT_URI }}"
-          sync_env "PUBLIC_DATA_API_KEY" "${{ secrets.PUBLIC_DATA_API_KEY }}"
-          sync_env "DATABASE_URL" "${{ secrets.DATABASE_URL }}"
-          # 세션 쿠키 서명 키 (#176) — 미등록이면 skip, 앱은 KAKAO_CLIENT_SECRET 파생 키로 대체 서명
-          sync_env "SESSION_SECRET" "${{ secrets.SESSION_SECRET }}"
           # 모니터링 (#166 Sentry, #167 PostHog) — 미등록이면 skip
           # NEXT_PUBLIC_* 는 브라우저 번들에 그대로 들어가는 공개 값이라 Secret·Variable 어느 쪽에 등록해도 된다 (Secret 우선)
           sync_env "NEXT_PUBLIC_SENTRY_DSN" "${{ secrets.NEXT_PUBLIC_SENTRY_DSN || vars.NEXT_PUBLIC_SENTRY_DSN }}"
           sync_env "NEXT_PUBLIC_POSTHOG_KEY" "${{ secrets.NEXT_PUBLIC_POSTHOG_KEY || vars.NEXT_PUBLIC_POSTHOG_KEY }}"
           sync_env "NEXT_PUBLIC_POSTHOG_HOST" "${{ secrets.NEXT_PUBLIC_POSTHOG_HOST || vars.NEXT_PUBLIC_POSTHOG_HOST }}"
+
+          # sensitive — 서버 전용. 빌드에는 실제 값이 없고 배포된 서버에서만 읽힌다
+          sync_env "KAKAO_CLIENT_SECRET" "${{ secrets.KAKAO_CLIENT_SECRET }}" sensitive
+          sync_env "PUBLIC_DATA_API_KEY" "${{ secrets.PUBLIC_DATA_API_KEY }}" sensitive
+          sync_env "DATABASE_URL" "${{ secrets.DATABASE_URL }}" sensitive
+          # 세션 쿠키 서명 키 (#176) — 미등록이면 skip, 앱은 KAKAO_CLIENT_SECRET 파생 키로 대체 서명
+          sync_env "SESSION_SECRET" "${{ secrets.SESSION_SECRET }}" sensitive
+          # 운영 대시보드 /admin (#232) — 미등록이면 skip
+          sync_env "POSTHOG_PERSONAL_API_KEY" "${{ secrets.POSTHOG_PERSONAL_API_KEY }}" sensitive
+          sync_env "SENTRY_READ_TOKEN" "${{ secrets.SENTRY_READ_TOKEN }}" sensitive
+          sync_env "ADMIN_GITHUB_TOKEN" "${{ secrets.ADMIN_GITHUB_TOKEN }}" sensitive
 
       # sync 이전에 받은 env에는 방금 동기화한 값이 없으므로, 같은 배포의 빌드에 반영되도록 다시 받는다
       - name: Re-pull Vercel environment

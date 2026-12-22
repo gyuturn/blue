@@ -1,8 +1,9 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from './schema';
+import { resolveDatabaseUrl } from './connection';
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = resolveDatabaseUrl(process.env.DATABASE_URL);
 if (!connectionString) {
   // 없으면 postgres가 localhost로 조용히 붙으려다 실패하므로 원인을 먼저 남긴다
   console.error('[db] DATABASE_URL is not set');
