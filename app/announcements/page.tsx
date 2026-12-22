@@ -97,7 +97,7 @@ export default function AnnouncementsPage() {
   };
 
   // next/dynamic은 처음 열 때 Suspense 때문에 약 0.3초 늦게 뜬다. 화면이 뜬 뒤 미리 받아 두고 바로 그린다.
-  // 받기에 실패했으면 공고를 누를 때 다시 시도한다.
+  // 받기에 실패했으면 공고를 누를 때 다시 시도하고, 그래도 안 되면 상세 페이지로 보낸다.
   const [BottomSheet, setBottomSheet] = useState<BottomSheetComponent | null>(null);
   useEffect(() => {
     if (BottomSheet) return;
@@ -106,11 +106,15 @@ export default function AnnouncementsPage() {
       .then((component) => {
         if (!ignore) setBottomSheet(() => component);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (ignore || !selectedAnnouncement) return;
+        setSelectedAnnouncement(null);
+        router.push(`/announcements/${selectedAnnouncement.id}`);
+      });
     return () => {
       ignore = true;
     };
-  }, [BottomSheet, selectedAnnouncement]);
+  }, [BottomSheet, selectedAnnouncement, router]);
 
   const authReady = sessionUser !== undefined;
   // 비로그인은 공고 조회만 — 즐겨찾기 UI를 숨긴다 (#175)

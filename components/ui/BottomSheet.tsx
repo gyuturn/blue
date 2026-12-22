@@ -51,6 +51,10 @@ function isSheetEntry(state: unknown): boolean {
 const SPRING = { type: 'spring', stiffness: 380, damping: 38, mass: 1, restDelta: 0.5, restSpeed: 10 } as const;
 // 이만큼 움직이면 가로·세로 중 어느 쪽인지 정한다 (px)
 const AXIS_LOCK_PX = 3;
+// 버튼·링크 위에서는 손떨림이 드래그로 바뀌어 탭이 취소되지 않도록 더 크게 잡는다
+const TAPPABLE_AXIS_LOCK_PX = 10;
+// 닫을 때 화면 밖 이만큼 더 먼 곳을 목표로 한다. 스프링이 느려지는 끝부분이 화면 밖에 놓여 빨리 닫힌다 (px)
+const CLOSE_OVERSHOOT_PX = 80;
 
 // 손가락이 닿은 곳부터 시트까지, 위로 더 스크롤할 내용이 남은 영역이 있는지
 function canScrollUp(target: EventTarget | null, panel: HTMLElement): boolean {
@@ -116,11 +120,15 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       onCloseRef.current();
     };
 
+    // 화면 밖으로 나갔으면 닫힘을 마무리한다. 끄는 중일 때만 미룬다.
+    const finishIfClosed = () => {
+      if (closing && drag?.phase !== 'dragging' && y.get() >= height - 1) finish();
+    };
+
     const render = (value: number) => {
       panel.style.transform = `translate3d(0, ${value}px, 0)`;
       dim.style.opacity = String(Math.min(1, Math.max(0, 1 - value / Math.max(height, 1))));
-      // 스프링 꼬리를 기다리지 않고 화면 밖으로 나가면 바로 닫는다
-      if (closing && !drag && value >= height - 1) finish();
+      finishIfClosed();
     };
     const unsubscribe = y.on('change', render);
 
@@ -131,7 +139,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
         render(target);
         return;
       }
-      animation = animate(y, target, { ...SPRING, velocity });
+      animation = animate(y, target, { ...SPRING, velocity, onComplete: finishIfClosed });
     };
 
     const close = (by: 'user' | 'history', velocity = 0) => {
@@ -142,7 +150,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       }
       drag = null;
       closing = by;
-      springTo(height, Math.max(velocity, 0));
+      springTo(height + CLOSE_OVERSHOOT_PX, Math.max(velocity, 0));
     };
     requestCloseRef.current = (byHistory) => close(byHistory ? 'history' : 'user', y.getVelocity());
 
@@ -170,8 +178,39 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       else springTo(0, velocity);
     };
 
+    // 끄는 도중 손가락이 닿은 요소가 사라지면(로딩 화면 → 상세) 이벤트가 panel까지 올라오지 않는다.
+    // 그 요소에서 직접 이어받는다. panel의 touchmove도 필요하다 — iOS는 터치가 시작된 뒤 붙인 리스너로는 스크롤을 막지 못한다.
+    let releaseTarget: (() => void) | null = null;
+    const followTarget = (target: EventTarget | null) => {
+      releaseTarget?.();
+      if (!(target instanceof Element)) return;
+      const onMove = (e: Event) => {
+        if (!panel.contains(target)) onTouchMove(e as TouchEvent);
+      };
+      const onEnd = (e: Event) => {
+        if (!panel.contains(target)) onTouchEnd(e as TouchEvent);
+      };
+      target.addEventListener('touchmove', onMove, { passive: false });
+      target.addEventListener('touchend', onEnd);
+      target.addEventListener('touchcancel', onEnd);
+      releaseTarget = () => {
+        target.removeEventListener('touchmove', onMove);
+        target.removeEventListener('touchend', onEnd);
+        target.removeEventListener('touchcancel', onEnd);
+        releaseTarget = null;
+      };
+    };
+
     const onTouchStart = (e: TouchEvent) => {
-      if (drag || closing === 'history') return;
+      if (closing === 'history') return;
+      if (drag) {
+        // 이미 화면에서 떨어진 손가락의 기록이면 버리고, 아니면 두 번째 손가락이므로 무시한다
+        const id = drag.touchId;
+        const stillDown = Array.from(e.touches).some((item) => item.identifier === id);
+        const reused = Array.from(e.changedTouches).some((item) => item.identifier === id);
+        if (id === null || (stillDown && !reused)) return;
+        drag = null;
+      }
       const touch = e.changedTouches[0];
       const next: Drag = {
         phase: 'pending',
@@ -184,6 +223,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       // 움직이는 중이면 그 자리에서 바로 잡는다
       if (Math.abs(y.get()) > 2) startDragging(next, touch.clientY, e.timeStamp);
       drag = next;
+      followTarget(e.target);
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -194,7 +234,8 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       if (d.phase === 'pending') {
         const dx = touch.clientX - d.startX;
         const dy = touch.clientY - d.startY;
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_LOCK_PX) return;
+        const tappable = e.target instanceof Element && e.target.closest('button, a, [tabindex]');
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < (tappable ? TAPPABLE_AXIS_LOCK_PX : AXIS_LOCK_PX)) return;
         const onHeader = header.contains(e.target as Node);
         const wantsDrag = Math.abs(dy) > Math.abs(dx) && (onHeader || (dy > 0 && !canScrollUp(e.target, panel)));
         // 가로로 밀거나 본문을 스크롤하는 손짓은 브라우저에 맡긴다
@@ -210,7 +251,10 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
 
     const onTouchEnd = (e: TouchEvent) => {
       const d = drag;
-      if (d && Array.from(e.changedTouches).some((item) => item.identifier === d.touchId)) endDrag(e.timeStamp);
+      if (d && Array.from(e.changedTouches).some((item) => item.identifier === d.touchId)) {
+        releaseTarget?.();
+        endDrag(e.timeStamp);
+      }
     };
 
     // 마우스는 상단 핸들 영역에서만 끈다 (본문은 글자 선택을 위해 비워 둔다)
@@ -241,7 +285,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       render(y.get());
       if (finished) return;
       if (drag && wasDragging) drag.base += reduceMotion ? 0 : delta;
-      else springTo(closing ? height : 0, velocity);
+      else springTo(closing ? height + CLOSE_OVERSHOOT_PX : 0, velocity);
     });
 
     y.jump(height);
@@ -260,6 +304,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
     return () => {
       finished = true;
       animation?.stop();
+      releaseTarget?.();
       unsubscribe();
       resizeObserver.disconnect();
       requestCloseRef.current = () => {};
