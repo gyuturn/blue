@@ -26,6 +26,8 @@ export function isEligibilityInput(value: unknown): value is EligibilityInput {
     NUMBER_FIELDS.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k])) &&
     // 선택 필드: 없거나 유한한 숫자
     (v.monthlyPayment === undefined || (typeof v.monthlyPayment === 'number' && Number.isFinite(v.monthlyPayment))) &&
+    // 선택 필드: 없거나 불리언
+    (v.hasSubscriptionAccount === undefined || typeof v.hasSubscriptionAccount === 'boolean') &&
     // 선택 필드: 없거나 문자열
     (v.spouseSubscriptionStartDate === undefined || typeof v.spouseSubscriptionStartDate === 'string')
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { canUseScore } from '@/lib/calculator';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
@@ -209,7 +210,7 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
             <div className="mt-3">
               <SpecialSupplyChips announcement={announcement} scoreData={scoreData} />
             </div>
-            {scoreData && (
+            {canUseScore(scoreData.input) && (
               <p className="text-xs text-blue-600 mt-2">
                 내 가점 {scoreData.result.totalScore}점 / 84점 ({scoreData.result.tier}등급)
               </p>

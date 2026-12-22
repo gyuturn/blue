@@ -1,5 +1,6 @@
 'use client';
 
+import { canUseScore } from '@/lib/calculator';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Tooltip from '@/components/Tooltip';
@@ -187,7 +188,9 @@ function GeneralPanel({
   announcement: Announcement;
   scoreData: StoredScoreData | null;
 }) {
-  const myScore = scoreData?.result.totalScore;
+  // 가점제 대상이 아니면(유주택·통장 없음) 내 가점 위치와 판정을 보여주지 않는다 (#248)
+  const scoreUsable = !scoreData || canUseScore(scoreData.input);
+  const myScore = scoreUsable ? scoreData?.result.totalScore : undefined;
   const isPublic = announcement.supplyKind === '국민';
   const judgeable = myScore !== undefined && !isPublic;
   const suggestions = judgeable ? getChanceSuggestions(myScore, data.stats, scoreData?.specialSupply) : [];
@@ -201,6 +204,14 @@ function GeneralPanel({
       {isPublic && (
         <p className="mt-1.5 text-[11px] text-gray-500">
           공공분양은 가점이 아니라 청약통장 납입 횟수 순으로 뽑아요. 아래 당첨선은 같은 지역 민영 단지 참고용이에요.
+        </p>
+      )}
+
+      {!scoreUsable && !isPublic && (
+        <p className="mt-1.5 text-[11px] text-gray-500">
+          {scoreData?.input.isHomeless
+            ? '청약통장이 없으면 가점제로 신청할 수 없어서, 아래 당첨선과 내 가점을 비교하지 않았어요.'
+            : '집이 있으면 1순위는 추첨제로만 뽑아서, 아래 당첨선과 내 가점을 비교하지 않았어요.'}
         </p>
       )}
 

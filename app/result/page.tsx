@@ -151,6 +151,7 @@ function homelessReason(input: EligibilityInput): string {
 function subscriptionReason(input: EligibilityInput): string {
   const b = calculateSubscriptionBreakdown(input);
   const spouseNote = b.spouse > 0 ? ` · 배우자 통장 ${b.spouse}점 포함` : '';
+  if (input.hasSubscriptionAccount === false) return '청약통장이 없어서 0점이에요';
   if (!input.subscriptionStartDate) return `가입일을 입력하지 않았어요${spouseNote}`;
   const [y, m] = input.subscriptionStartDate.split('-').map(Number);
   const r = getRecognizedSubscriptionMonths(input.subscriptionStartDate, input.birthDate);
@@ -167,9 +168,11 @@ const MINOR_CAP_NOTE =
   '미성년자일 때 가입한 기간은 최대 5년(2024년 전 기간은 최대 2년)까지만 점수에 인정돼요. 19세 생일이 있는 달까지 미성년으로 계산했어요';
 
 const OWNER_NOTE = '집이 없는 세대만 신청할 수 있어요';
+const NO_ACCOUNT_NOTE = '청약통장이 있어야 신청할 수 있어요';
 
 function marriageDescription(input: EligibilityInput, eligible: boolean): string {
   if (!input.isHomeless) return OWNER_NOTE;
+  if (input.hasSubscriptionAccount === false) return NO_ACCOUNT_NOTE;
   if (!input.isMarried) return '결혼 7년 이내 부부가 대상이에요';
   if (!input.marriageDate) return '혼인신고 날짜를 입력하지 않았어요';
   const [y, m] = input.marriageDate.split('-').map(Number);
@@ -228,7 +231,11 @@ function ResultView({
       maxScore: 17,
       reason: subscriptionReason(input),
       tip: [
-        subscriptionCapped ? MINOR_CAP_NOTE : '통장을 오래 유지할수록 점수가 올라요',
+        subscriptionCapped
+          ? MINOR_CAP_NOTE
+          : input.hasSubscriptionAccount === false
+          ? '통장을 만들면 그날부터 가입 기간이 쌓여요'
+          : '통장을 오래 유지할수록 점수가 올라요',
         spouseBonus > 0 ? SPOUSE_NOTE : '',
       ]
         .filter(Boolean)
@@ -248,17 +255,21 @@ function ResultView({
       key: 'firstHome',
       label: <Tooltip term={TERM_MAP.saengaeCheot.term} definition={TERM_MAP.saengaeCheot.shortDef}>생애최초 특별공급</Tooltip>,
       eligible: specialSupply.firstHome,
-      description: input.isHomeless
-        ? '집을 가져본 적이 없고 청약통장에 12번 이상 냈다면 확인해 볼 수 있어요 (소득 등 다른 조건도 있어요)'
-        : OWNER_NOTE,
+      description: !input.isHomeless
+        ? OWNER_NOTE
+        : input.hasSubscriptionAccount === false
+        ? NO_ACCOUNT_NOTE
+        : '집을 가져본 적이 없고 청약통장에 12번 이상 냈다면 확인해 볼 수 있어요 (소득 등 다른 조건도 있어요)',
     },
     {
       key: 'multiChild',
       label: <Tooltip term={TERM_MAP.daJanyeo.term} definition={TERM_MAP.daJanyeo.shortDef}>다자녀 특별공급</Tooltip>,
       eligible: specialSupply.multiChild,
-      description: input.isHomeless
-        ? `만 19세 미만 자녀 ${input.childrenCount ?? 0}명 · 3명 이상이 대상이에요`
-        : OWNER_NOTE,
+      description: !input.isHomeless
+        ? OWNER_NOTE
+        : input.hasSubscriptionAccount === false
+        ? NO_ACCOUNT_NOTE
+        : `만 19세 미만 자녀 ${input.childrenCount ?? 0}명 · 3명 이상이 대상이에요`,
     },
   ];
 
@@ -356,7 +367,7 @@ function ResultView({
           </ul>
         </section>
 
-        <DepositSection region={input.region} balance={input.subscriptionBalance} />
+        {input.hasSubscriptionAccount !== false && <DepositSection region={input.region} balance={input.subscriptionBalance} />}
 
         <section className="border-t border-gray-100 py-8">
           <h2 className="text-lg font-bold text-gray-900">특별공급도 확인해 보세요</h2>
