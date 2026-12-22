@@ -9,6 +9,6 @@ import { agreeHref } from '@/lib/auth/returnTo';
 export default async function LoginGateLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) return <LoginRequired />;
-  if (!(await hasAgreedTerms())) redirect(agreeHref('/calculator'));
+  if (!(await hasAgreedTerms(session.id))) redirect(agreeHref('/calculator'));
   return children;
 }

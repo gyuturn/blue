@@ -5,6 +5,8 @@
 보유 중인 개인정보를 지체 없이 파기할 수 있게 한다 (개인정보 보호법 제21·36·37조).
 
 ## 삭제 대상
+> #234에서 `users`(역할 포함)와 `user_terms_agreements`가 추가됐다. 네 테이블을 한 트랜잭션으로 지운다(`lib/db/accounts.ts`).
+
 | 위치 | 데이터 | 방법 |
 |---|---|---|
 | DB `subscription_scores` | 가점 계산 이력 | `DELETE WHERE user_id = :kakaoId` |

@@ -14,7 +14,7 @@
 |---|---|---|
 | `DATABASE_URL`이 Supabase **직접 연결**(`db.<ref>.supabase.co:5432`) — IPv6 전용이라 Vercel(IPv4)에서 접속 불가 | Vercel 로그에 `[db]` 오류 코드 `ENOTFOUND`/`ENETUNREACH`/`EHOSTUNREACH` | Supabase > Connect > **Transaction pooler** URL(`aws-0-<region>.pooler.supabase.com:6543`, 사용자명 `postgres.<ref>`)로 교체 |
 | 무료 프로젝트 7일 비활성 일시정지 | Supabase 대시보드에 Paused 표시 | Restore |
-| 테이블 미생성 | 로그 코드 `42P01` (relation does not exist) | `DATABASE_URL=... npx drizzle-kit push` |
+| 테이블 미생성 | 로그 코드 `42P01` (relation does not exist) | `lib/db/migrations`의 SQL을 번호 순서대로 실행 |
 | `DATABASE_URL` 미설정 | 로그 `DATABASE_URL is not set` | Vercel 환경변수 추가 후 재배포 |
 | 비밀번호 오류 | 로그 코드 `28P01` | 비밀번호 재설정 후 URL 갱신 |
 

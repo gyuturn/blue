@@ -21,7 +21,7 @@ const EXPIRES_AT_COOKIE = 'blue_token_expires_at';
 let warnedAbout: string | null = null;
 
 // 서명 키 — 매 요청 env를 읽되(키 교체 반영), 문제 로그는 같은 내용이면 한 번만 남긴다
-async function getSigningKey(): Promise<CryptoKey | null> {
+export async function getSigningKey(): Promise<CryptoKey | null> {
   const resolved = resolveSessionSecret(process.env);
   const problem = describeSecretProblem(resolved);
   if (problem && problem !== warnedAbout) {

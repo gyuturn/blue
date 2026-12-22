@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { exchangeCodeForToken, getKakaoUser } from '@/lib/auth/kakao';
 import { setSession } from '@/lib/auth/session';
 import { RETURN_TO_COOKIE, resolveReturnTo } from '@/lib/auth/returnTo';
-import { hasAgreedTerms } from '@/lib/auth/terms';
+import { syncLogin } from '@/lib/auth/terms';
 import { LOGIN_EVENT_COOKIE } from '@/lib/analyticsUtils';
 import type { TokenData } from '@/types/auth';
 
@@ -52,15 +52,20 @@ export async function GET(request: NextRequest) {
 
     await setSession(user, tokens);
 
-    // 약관 동의 여부 확인 — 미동의 시 동의 화면으로 (복귀 경로 쿠키는 동의 후에 쓰도록 남겨 둔다)
-    // 게이트(#181)와 같은 기준으로 판단한다
-    if (!(await hasAgreedTerms())) {
-      return markLoginEvent(NextResponse.redirect(new URL('/agree', request.url)));
+    // users 적재 + 약관 동의 확인 (#234) — DB 장애여도 로그인은 계속된다
+    const terms = await syncLogin(user.id);
+
+    // 미동의 시 동의 화면으로 (복귀 경로 쿠키는 동의 후에 쓰도록 남겨 둔다)
+    if (!terms.agreed) {
+      const agreeResponse = NextResponse.redirect(new URL('/agree', request.url));
+      await terms.applyCookie(agreeResponse);
+      return markLoginEvent(agreeResponse);
     }
 
     // 로그인을 시작한 화면으로 돌아간다 (#182) — 쿠키 값도 다시 검증한다
     const returnTo = resolveReturnTo(request.cookies.get(RETURN_TO_COOKIE)?.value);
     const response = NextResponse.redirect(new URL(returnTo, request.url));
+    await terms.applyCookie(response);
     response.cookies.delete({ name: RETURN_TO_COOKIE, path: '/' });
     return markLoginEvent(response);
   } catch (err) {

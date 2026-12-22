@@ -7,8 +7,8 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const effectiveDate = '2026년 12월 17일';
-  const lastUpdated = '2026년 12월 17일';
+  const effectiveDate = '2026년 12월 22일';
+  const lastUpdated = '2026년 12월 22일';
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -45,7 +45,12 @@ export default function PrivacyPage() {
                   <li>카카오 계정 고유 ID</li>
                   <li>닉네임</li>
                   <li>프로필 이미지 URL</li>
+                  <li>처음 로그인한 시각, 마지막 로그인 시각</li>
+                  <li>약관·처리방침에 동의한 시각과 동의한 문서 버전</li>
                 </ul>
+                <p className="text-xs text-gray-400 mt-2">
+                  * 닉네임과 프로필 이미지 주소는 이 기기의 로그인 쿠키에만 있고, 서버에는 저장하지 않습니다.
+                </p>
                 <p className="text-xs text-gray-400 mt-2">
                   * 청약 공고 조회는 로그인 없이 이용할 수 있습니다. 가점 계산과 즐겨찾기는 카카오 로그인과
                   약관 동의 후 이용할 수 있습니다.
@@ -89,7 +94,7 @@ export default function PrivacyPage() {
                 <p className="font-semibold text-gray-800 mb-2">이용 중 브라우저(이 기기)에 저장되는 정보</p>
                 <ul className="list-disc list-inside space-y-1 text-gray-600">
                   <li>쿠키: 로그인 정보(카카오 회원번호, 닉네임, 프로필 이미지 주소)와 로그인 유지용 인증 토큰</li>
-                  <li>쿠키: 약관 동의 여부</li>
+                  <li>쿠키: 약관 동의 여부, 동의한 시각과 문서 버전</li>
                   <li>쿠키: 로그인 후 돌아갈 화면 주소</li>
                   <li>쿠키: 방금 로그인했는지 표시하는 값 (이용 통계용, 최대 10분)</li>
                   <li>세션 저장소: 이 탭에서 방금 계산한 점수와 입력값, 위치 안내 닫음 여부</li>
@@ -122,6 +127,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-base font-bold text-gray-900 mb-3">3. 수집 목적</h2>
             <ul className="list-disc list-inside space-y-2 text-gray-600">
+              <li>회원 식별 및 약관 동의 사실 확인</li>
               <li>청약 가점 계산 결과 저장 및 이력 관리</li>
               <li>맞춤 청약 공고 추천</li>
               <li>즐겨찾기 공고 저장</li>
@@ -135,6 +141,10 @@ export default function PrivacyPage() {
             <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-2">
               <div className="flex gap-4 text-xs">
                 <span className="text-gray-400 w-28 flex-shrink-0">계정 정보</span>
+                <span className="text-gray-700">회원 탈퇴 시까지</span>
+              </div>
+              <div className="flex gap-4 text-xs">
+                <span className="text-gray-400 w-28 flex-shrink-0">약관 동의 기록</span>
                 <span className="text-gray-700">회원 탈퇴 시까지</span>
               </div>
               <div className="flex gap-4 text-xs">
@@ -237,7 +247,7 @@ export default function PrivacyPage() {
               </div>
               <div>
                 <p className="font-medium text-gray-800">Supabase, Inc. (미국)</p>
-                <p className="text-gray-500 mt-0.5">항목: 계정 정보, 가점 계산 이력, 즐겨찾기</p>
+                <p className="text-gray-500 mt-0.5">항목: 계정 정보(카카오 회원번호, 로그인 시각), 약관 동의 기록, 가점 계산 이력, 즐겨찾기</p>
                 <p className="text-gray-500">보유 기간: 회원 탈퇴 시까지</p>
                 <p className="text-gray-500">연락처: supabase.com/privacy</p>
                 <p className="text-gray-500">거부 방법: 로그인하지 않거나 회원 탈퇴. 거부하면 가점 계산 결과 저장·즐겨찾기를 쓸 수 없습니다</p>
@@ -286,8 +296,8 @@ export default function PrivacyPage() {
               직접 탈퇴할 수 있으며, 그 밖의 요청은 아래 문의처로 연락해 주세요.
             </p>
             <p className="text-gray-500 text-xs mt-2">
-              탈퇴하면 서버에 저장된 가점 계산 이력과 즐겨찾기가 지체 없이 삭제되고, 탈퇴한 기기의
-              로그인 정보·약관 동의 기록·저장된 점수도 함께 삭제되며, 카카오 계정과의 연결 해제를 요청합니다.
+              탈퇴하면 서버에 저장된 계정 정보·약관 동의 기록·가점 계산 이력·즐겨찾기가 지체 없이 삭제되고, 탈퇴한 기기의
+              로그인 정보·약관 동의 쿠키·저장된 점수도 함께 삭제되며, 카카오 계정과의 연결 해제를 요청합니다.
               다시 로그인하면 약관 동의를 새로 받습니다. 삭제된 정보는 복구할 수 없습니다.
             </p>
           </section>

@@ -8,7 +8,7 @@ const HINTS: Record<string, string> = {
   ECONNREFUSED: 'DB에 접속하지 못했어요. Supabase 프로젝트가 일시정지(Paused)됐는지 확인하세요',
   ETIMEDOUT: 'DB에 접속하지 못했어요. Supabase 프로젝트가 일시정지(Paused)됐는지 확인하세요',
   XX000: 'pooler가 프로젝트를 찾지 못했어요. URL의 사용자명(postgres.<ref>)과 일시정지 여부를 확인하세요',
-  '42P01': '테이블이 없어요. DATABASE_URL=... npx drizzle-kit push 로 테이블을 만드세요',
+  '42P01': '테이블이 없어요. lib/db/migrations의 SQL을 번호 순서대로 실행하세요',
   '28P01': 'DB 비밀번호가 맞지 않아요. 비밀번호를 재설정하고 DATABASE_URL을 갱신하세요',
 };
 

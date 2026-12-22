@@ -28,7 +28,7 @@
 | `missing_url` | `DATABASE_URL` 미설정 | Vercel 환경변수 추가 후 재배포 |
 | `ENOTFOUND`/`ENETUNREACH`/`EHOSTUNREACH` | 직접 연결(IPv6) 주소 | Supabase Transaction pooler(6543) URL로 교체 |
 | `CONNECT_TIMEOUT`/`ECONNREFUSED`/`ETIMEDOUT` | 접속 불가 | Supabase 프로젝트 일시정지 여부 확인(Restore) |
-| `42P01` | 테이블 없음 | `DATABASE_URL=... npx drizzle-kit push` |
+| `42P01` | 테이블 없음 | `lib/db/migrations`의 SQL을 번호 순서대로 실행 |
 | `28P01` | 비밀번호 오류 | 비밀번호 재설정 후 URL 갱신 |
 
 ## 운영 확인 절차
