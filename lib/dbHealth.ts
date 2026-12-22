@@ -9,6 +9,8 @@ const HINTS: Record<string, string> = {
   ETIMEDOUT: 'DB에 접속하지 못했어요. Supabase 프로젝트가 일시정지(Paused)됐는지 확인하세요',
   XX000: 'pooler가 프로젝트를 찾지 못했어요. URL의 사용자명(postgres.<ref>)과 일시정지 여부를 확인하세요',
   '42P01': '테이블이 없어요. lib/db/migrations의 SQL을 번호 순서대로 실행하세요',
+  '42703': '컬럼이 없어요. DB가 최신 스키마가 아니에요. lib/db/migrations를 확인하세요',
+  missing_terms: '약관 본문이 없어요. lib/db/migrations의 약관 INSERT를 실행하세요',
   '28P01': 'DB 비밀번호가 맞지 않아요. 비밀번호를 재설정하고 DATABASE_URL을 갱신하세요',
 };
 

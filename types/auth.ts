@@ -10,8 +10,15 @@ export interface KakaoUser {
   };
 }
 
+// 카카오에서 받은 프로필. externalUserId는 카카오 회원번호다
+export interface KakaoProfile {
+  externalUserId: string;
+  nickname: string;
+  profileImage: string;
+}
+
 export interface SessionUser {
-  id: string;
+  id: string; // users.id (ULID)
   nickname: string;
   profileImage: string;
 }

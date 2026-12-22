@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { exchangeCodeForToken, getKakaoUser } from '@/lib/auth/kakao';
 import { setSession } from '@/lib/auth/session';
 import { RETURN_TO_COOKIE, resolveReturnTo } from '@/lib/auth/returnTo';
-import { syncLogin } from '@/lib/auth/terms';
+import { TERMS_AGREED_COOKIE, setTermsCookie } from '@/lib/auth/terms';
+import { db, describeDbError } from '@/lib/db';
+import { hasRequiredAgreements, loginUser } from '@/lib/db/accounts';
+import { withDbTimeout } from '@/lib/db/timeout';
 import { LOGIN_EVENT_COOKIE } from '@/lib/analyticsUtils';
 import type { TokenData } from '@/types/auth';
 
@@ -36,7 +39,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const tokenResponse = await exchangeCodeForToken(code);
-    const user = await getKakaoUser(tokenResponse.access_token);
+    const profile = await getKakaoUser(tokenResponse.access_token);
 
     // 초기 authorization_code 교환에서 카카오는 항상 refresh_token을 반환한다.
     // 없다면 비정상 응답이므로 명시적으로 실패 처리한다.
@@ -50,26 +53,31 @@ export async function GET(request: NextRequest) {
       expiresAt: Math.floor(Date.now() / 1000) + tokenResponse.expires_in,
     };
 
-    await setSession(user, tokens);
-
-    // users 적재 + 약관 동의 확인 (#234) — DB 장애여도 로그인은 계속된다
-    const terms = await syncLogin(user.id);
+    // 세션에는 내부 식별자(ULID)를 담으므로 DB가 필요하다 — 저장에 실패하면 로그인도 실패로 안내한다 (#236)
+    const { userId, agreed } = await withDbTimeout(
+      (async () => {
+        const id = await loginUser(db, profile.externalUserId);
+        return { userId: id, agreed: await hasRequiredAgreements(db, id) };
+      })(),
+    );
+    await setSession({ id: userId, nickname: profile.nickname, profileImage: profile.profileImage }, tokens);
 
     // 미동의 시 동의 화면으로 (복귀 경로 쿠키는 동의 후에 쓰도록 남겨 둔다)
-    if (!terms.agreed) {
+    if (!agreed) {
       const agreeResponse = NextResponse.redirect(new URL('/agree', request.url));
-      await terms.applyCookie(agreeResponse);
+      agreeResponse.cookies.delete({ name: TERMS_AGREED_COOKIE, path: '/' });
       return markLoginEvent(agreeResponse);
     }
 
     // 로그인을 시작한 화면으로 돌아간다 (#182) — 쿠키 값도 다시 검증한다
     const returnTo = resolveReturnTo(request.cookies.get(RETURN_TO_COOKIE)?.value);
     const response = NextResponse.redirect(new URL(returnTo, request.url));
-    await terms.applyCookie(response);
+    await setTermsCookie(response, userId);
     response.cookies.delete({ name: RETURN_TO_COOKIE, path: '/' });
     return markLoginEvent(response);
   } catch (err) {
-    console.error('[Kakao callback error]', err);
+    // 오류 객체를 그대로 찍으면 쿼리 값(카카오 회원번호)이 로그에 남는다
+    console.error('[Kakao callback error]', describeDbError(err));
     return loginFailed(request);
   }
 }

@@ -82,7 +82,7 @@ export function sanitizeProperties<T extends Props | undefined>(props: T): T {
   return next as T;
 }
 
-// 카카오 회원번호 같은 외부 식별자를 그대로 보내지 않도록 해시한다
+// 회원 식별자를 그대로 보내지 않도록 해시한다
 // 서비스 고유 접두사를 붙여 다른 서비스의 같은 해시와 맞춰 볼 수 없게 한다
 export const DISTINCT_ID_PREFIX = 'blue-analytics:';
 

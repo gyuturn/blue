@@ -1,67 +1,81 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { drizzle } from 'drizzle-orm/pg-proxy';
-import { deleteAccount, ensureUser, findConsent, recordConsent, upsertLogin } from '../lib/db/accounts.ts';
+import {
+  agreeToCurrentTerms,
+  deleteUser,
+  findCurrentDocument,
+  findExternalUserId,
+  hasRequiredAgreements,
+  kstToday,
+  loginUser,
+} from '../lib/db/accounts.ts';
 
-// 실제 DB 없이 나가는 SQL을 기록한다. transaction은 같은 연결로 콜백만 실행한다
-function fakeDb(rows: unknown[][] = []) {
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+// 실제 DB 없이 나가는 SQL을 기록하고, 정해 둔 결과를 차례로 돌려준다
+function fakeDb(...results: unknown[][][]) {
   const calls: { sql: string; params: unknown[] }[] = [];
   const db = drizzle(async (sql, params) => {
     calls.push({ sql, params });
-    return { rows };
+    return { rows: results.shift() ?? [] };
   });
-  let transactions = 0;
-  Object.assign(db, {
-    transaction: async (fn: (tx: typeof db) => Promise<unknown>) => {
-      transactions++;
-      return fn(db);
-    },
-  });
-  return { db: db as never, calls, transactions: () => transactions };
+  return { db: db as never, calls };
 }
 
-test('로그인 upsert는 충돌 시 last_login_at만 바꾸고 role은 건드리지 않는다', async () => {
-  const { db, calls } = fakeDb();
-  await upsertLogin(db, '111', new Date('2026-12-22T00:00:00Z'));
+const doc = (id: string, type: string) => [id, type, '제목', '본문', '2026-12-22', '2026-12-22T00:00:00Z'];
+
+test('로그인: 새 ULID로 넣고, 이미 있으면 last_login_at만 바꾸고 기존 id를 돌려준다', async () => {
+  const { db, calls } = fakeDb([['EXISTING']]);
+  assert.equal(await loginUser(db, '111', new Date('2026-12-22T00:00:00Z')), 'EXISTING');
   const [, update] = calls[0].sql.split('on conflict');
-  assert.match(update, /\("kakao_id"\) do update set "last_login_at" = \$\d+$/);
-  assert.ok(!calls[0].params.includes('admin') && !calls[0].params.includes('user'));
+  assert.match(update, /\("external_user_id"\) do update set "last_login_at" = \$\d+ returning "id"$/);
+  assert.match(String(calls[0].params[0]), ULID);
+  assert.equal(calls[0].params[1], '111');
 });
 
-test('ensureUser는 이미 있는 행을 바꾸지 않는다', async () => {
+test('탈퇴한 사용자의 카카오 회원번호는 null', async () => {
+  assert.equal(await findExternalUserId(fakeDb([]).db, 'U'), null);
+  assert.equal(await findExternalUserId(fakeDb([['111']]).db, 'U'), '111');
+});
+
+test('탈퇴는 users 행만 지운다 (나머지는 FK cascade)', async () => {
   const { db, calls } = fakeDb();
-  await ensureUser(db, '111');
-  assert.match(calls[0].sql, /on conflict do nothing$/);
+  await deleteUser(db, 'U');
+  assert.deepEqual(calls, [{ sql: 'delete from "users" where "users"."id" = $1', params: ['U'] }]);
 });
 
-test('동의 저장: users를 먼저 보장하고, 같은 버전이면 처음 시각을 유지한다', async () => {
-  const { db, calls, transactions } = fakeDb();
-  await recordConsent(db, '111', { version: 'v1', agreedAt: new Date() });
-  assert.equal(transactions(), 1);
-  assert.match(calls[0].sql, /^insert into "users"/);
-  assert.match(calls[1].sql, /^insert into "user_terms_agreements".*on conflict do nothing$/);
+test('동의 판정: 두 문서 모두 동의해야 한다', async () => {
+  assert.equal(await hasRequiredAgreements(fakeDb([]).db, 'U'), false);
+  assert.equal(await hasRequiredAgreements(fakeDb([['terms']]).db, 'U'), false);
+  assert.equal(await hasRequiredAgreements(fakeDb([['terms'], ['privacy']]).db, 'U'), true);
 });
 
-test('동의 기록이 없으면 null', async () => {
-  assert.equal(await findConsent(fakeDb().db, '111'), null);
+test('동의 저장: 시행 중인 두 문서에 남기고, 이미 있으면 처음 시각을 유지한다', async () => {
+  const { db, calls } = fakeDb([doc('T', 'terms')], [doc('P', 'privacy')]);
+  await agreeToCurrentTerms(db, 'U');
+  assert.match(calls[2].sql, /^insert into "user_terms_agreements".*on conflict do nothing$/);
+  assert.ok(calls[2].params.includes('T') && calls[2].params.includes('P'));
 });
 
-test('탈퇴: 한 트랜잭션에서 해당 사용자의 네 테이블을 지우고 users는 마지막이다', async () => {
-  const { db, calls, transactions } = fakeDb();
-  await deleteAccount(db, '111');
-  assert.equal(transactions(), 1);
-  assert.deepEqual(
-    calls.map((c) => c.sql.match(/^delete from "(\w+)" where/)?.[1]),
-    ['subscription_scores', 'favorites', 'user_terms_agreements', 'users'],
-  );
-  for (const c of calls) assert.deepEqual(c.params, ['111']);
+test('동의 저장: 문서가 하나라도 없으면 기록하지 않고 실패한다', async () => {
+  const { db, calls } = fakeDb([doc('T', 'terms')], []);
+  await assert.rejects(agreeToCurrentTerms(db, 'U'), /privacy/);
+  assert.equal(calls.length, 2);
+});
+
+test('시행일은 한국 날짜로 비교하고 가장 최근 문서를 고른다', async () => {
+  assert.equal(kstToday(new Date('2026-12-21T14:59:59Z')), '2026-12-21');
+  assert.equal(kstToday(new Date('2026-12-21T15:00:00Z')), '2026-12-22');
+  const { db, calls } = fakeDb();
+  assert.equal(await findCurrentDocument(db, 'terms', '2026-12-22'), null);
+  assert.match(calls[0].sql, /"effective_date" <= \$2\) order by .*"effective_date" desc/);
 });
 
 test('마이그레이션이 만드는 모든 테이블에 RLS를 켠다', () => {
-  const dir = new URL('../lib/db/migrations/', import.meta.url);
-  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
-  const tables = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS "(\w+)"/g)].map((m) => m[1]);
-  assert.equal(tables.length, 4);
+  const sql = readFileSync(new URL('../lib/db/migrations/0000_init.sql', import.meta.url), 'utf8');
+  const tables = [...sql.matchAll(/CREATE TABLE "(\w+)"/g)].map((m) => m[1]);
+  assert.equal(tables.length, 5);
   for (const t of tables) assert.ok(sql.includes(`ALTER TABLE "${t}" ENABLE ROW LEVEL SECURITY`), t);
 });

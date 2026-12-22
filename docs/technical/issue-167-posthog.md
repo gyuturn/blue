@@ -47,7 +47,7 @@
 
 ## 개인정보 원칙
 
-- `identify`는 카카오 회원번호(`SessionUser.id`)를 그대로 보내지 않고 `SHA-256("blue-analytics:" + id)` 해시로만 보낸다.
+- `identify`는 회원 식별자 ULID(`SessionUser.id`)를 그대로 보내지 않고 `SHA-256("blue-analytics:" + id)` 해시로만 보낸다.
 - 닉네임·프로필 이미지·이메일·person 속성은 보내지 않는다. 점수는 10점 구간만 보낸다.
 - 로그아웃·탈퇴 시 `posthog.reset()`으로 익명 id를 새로 발급한다.
 - IP: 클라이언트에서 끌 수 없으므로 PostHog 프로젝트 설정에서 **Discard client IP data**를 켠다(아래 수동 작업).

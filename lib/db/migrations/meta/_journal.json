@@ -5,22 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797897001922,
-      "tag": "0000_baseline",
+      "when": 1797898597924,
+      "tag": "0000_init",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797897002686,
-      "tag": "0001_user_terms",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797897003408,
-      "tag": "0002_user_fks",
+      "when": 1797898598407,
+      "tag": "0001_seed_terms",
       "breakpoints": true
     }
   ]

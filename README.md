@@ -71,7 +71,7 @@ flowchart TB
         dc[("Next Data Cache<br/>fetch revalidate · unstable_cache")]
     end
 
-    db[("<b>Supabase Postgres</b><br/>users · user_terms_agreements<br/>subscription_scores · favorites<br/>Drizzle ORM / postgres-js")]
+    db[("<b>Supabase Postgres</b><br/>users · terms_documents · user_terms_agreements<br/>subscription_scores · favorites<br/>Drizzle ORM / postgres-js")]
     ext["외부 API<br/>카카오 · odcloud · RTMS · 청약홈"]
     obs["Sentry · PostHog"]
 
@@ -165,7 +165,7 @@ flowchart TB
 
     subgraph SUPA["🟢 Supabase (AWS, Free plan)"]
         POOL["Supavisor<br/>Transaction Pooler :6543"]
-        PG[("<b>PostgreSQL</b><br/>users · user_terms_agreements<br/>subscription_scores · favorites")]
+        PG[("<b>PostgreSQL</b><br/>users · terms_documents · user_terms_agreements<br/>subscription_scores · favorites")]
     end
 
     subgraph SAAS["🌐 외부 API (SaaS / 공공)"]
@@ -258,8 +258,9 @@ flowchart TB
 
 | 저장소 | 무엇을 | 위치 |
 |---|---|---|
-| Supabase `users` | 로그인한 사용자(카카오 회원번호), 역할, 마지막 로그인 시각 | `lib/db/schema.ts` |
-| Supabase `user_terms_agreements` | 약관 동의 이력 (버전, 동의 시각) | `lib/db/schema.ts` |
+| Supabase `users` | 로그인한 사용자. 기본 키는 ULID, 카카오 회원번호는 `external_user_id` | `lib/db/schema.ts` |
+| Supabase `terms_documents` | 이용약관·개인정보 처리방침 본문 (시행일별) | `lib/db/schema.ts` |
+| Supabase `user_terms_agreements` | 약관 동의 이력 (문서, 동의 시각) | `lib/db/schema.ts` |
 | Supabase `subscription_scores` | 로그인 사용자의 가점 결과 이력 | `lib/db/schema.ts` |
 | Supabase `favorites` | 로그인 사용자의 즐겨찾기 공고 (user_id + house_manage_no 유니크) | `lib/db/schema.ts` |
 | localStorage | 저장하지 않음 — 예전 키(게스트 점수·즐겨찾기·지역, 계산기 임시저장 `blue_calc_draft_v2` 등)를 접속·로그아웃·탈퇴 시 삭제 (#175, #185) | `lib/deviceStorage.ts`, `components/layout/LegacyStorageCleanup.tsx` |

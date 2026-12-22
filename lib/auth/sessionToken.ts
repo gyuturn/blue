@@ -6,7 +6,8 @@ import type { SessionUser } from '@/types/auth';
 
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7일 (쿠키 maxAge와 페이로드 exp가 같은 값을 쓴다)
 
-const PAYLOAD_VERSION = 1;
+// 2: id가 카카오 회원번호에서 ULID로 바뀌었다 (#236). 버전 1 쿠키는 거부해 다시 로그인하게 한다
+const PAYLOAD_VERSION = 2;
 const MIN_SECRET_LENGTH = 32;
 // 대체 키 파생용 라벨 — 카카오 client secret 원문을 그대로 서명 키로 쓰지 않도록 용도를 분리한다
 const FALLBACK_LABEL = 'blue_session:signing-key:v1';
@@ -207,17 +208,17 @@ type VerifyKakaoId = (accessToken: string) => Promise<
 /**
  * 서명된 세션이라도 탈퇴(카카오 연결 끊기)로 토큰이 폐기된 다른 기기의 세션일 수 있다.
  * 쓰기 요청 직전에 access token으로 카카오 회원번호를 확인한다.
- * - 토큰 없음 / 카카오가 토큰 거부 → 'reauth' (다시 로그인)
+ * - 사용자 행 없음(탈퇴) / 토큰 없음 / 카카오가 토큰 거부 → 'reauth' (다시 로그인)
  * - 다른 회원 → 'mismatch'
  * - 카카오 네트워크 장애 → 'ok' — 서명으로 본인임은 이미 확인됐으므로 가용성을 우선한다
  */
 export async function checkSessionOwner(
-  sessionId: string,
+  externalUserId: string | null,
   accessToken: string | undefined,
   verify: VerifyKakaoId,
 ): Promise<OwnerCheck> {
-  if (!accessToken) return 'reauth';
+  if (!externalUserId || !accessToken) return 'reauth';
   const result = await verify(accessToken);
   if (!result.ok) return result.kind === 'network' ? 'ok' : 'reauth';
-  return result.id === sessionId ? 'ok' : 'mismatch';
+  return result.id === externalUserId ? 'ok' : 'mismatch';
 }

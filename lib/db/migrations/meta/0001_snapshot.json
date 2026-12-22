@@ -1,6 +1,6 @@
 {
-  "id": "4164a7b7-f29a-4237-a5f9-71ba94c6d051",
-  "prevId": "bc32d30d-ddb1-4d98-9eed-2aeb318b3723",
+  "id": "c48cff95-6cd4-427a-a5f0-0d40431ece5b",
+  "prevId": "92ac44f5-4a73-423f-ba7e-7f63f0bef173",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10,10 +10,9 @@
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
+          "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -48,16 +47,30 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "favorites_user_id_users_id_fk": {
+          "name": "favorites_user_id_users_id_fk",
+          "tableFrom": "favorites",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "favorites_user_id_house_manage_no_unique": {
           "name": "favorites_user_id_house_manage_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "user_id",
             "house_manage_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -70,10 +83,9 @@
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
+          "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -132,25 +144,109 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "subscription_scores_user_id_users_id_fk": {
+          "name": "subscription_scores_user_id_users_id_fk",
+          "tableFrom": "subscription_scores",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.user_terms_agreements": {
-      "name": "user_terms_agreements",
+    "public.terms_documents": {
+      "name": "terms_documents",
       "schema": "",
       "columns": {
-        "kakao_id": {
-          "name": "kakao_id",
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "terms_version": {
-          "name": "terms_version",
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_date": {
+          "name": "effective_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "terms_documents_type_effective_date_unique": {
+          "name": "terms_documents_type_effective_date_unique",
+          "columns": [
+            "type",
+            "effective_date"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "terms_documents_type_check": {
+          "name": "terms_documents_type_check",
+          "value": "\"terms_documents\".\"type\" in ('terms', 'privacy')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.user_terms_agreements": {
+      "name": "user_terms_agreements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terms_document_id": {
+          "name": "terms_document_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -159,35 +255,50 @@
           "name": "agreed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "user_terms_agreements_kakao_id_users_kakao_id_fk": {
-          "name": "user_terms_agreements_kakao_id_users_kakao_id_fk",
+        "user_terms_agreements_user_id_users_id_fk": {
+          "name": "user_terms_agreements_user_id_users_id_fk",
           "tableFrom": "user_terms_agreements",
-          "tableTo": "users",
           "columnsFrom": [
-            "kakao_id"
+            "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
-            "kakao_id"
+            "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "user_terms_agreements_terms_document_id_terms_documents_id_fk": {
+          "name": "user_terms_agreements_terms_document_id_terms_documents_id_fk",
+          "tableFrom": "user_terms_agreements",
+          "columnsFrom": [
+            "terms_document_id"
+          ],
+          "tableTo": "terms_documents",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "user_terms_agreements_kakao_id_terms_version_pk": {
-          "name": "user_terms_agreements_kakao_id_terms_version_pk",
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_terms_agreements_user_id_terms_document_id_unique": {
+          "name": "user_terms_agreements_user_id_terms_document_id_unique",
           "columns": [
-            "kakao_id",
-            "terms_version"
-          ]
+            "user_id",
+            "terms_document_id"
+          ],
+          "nullsNotDistinct": false
         }
       },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
@@ -196,10 +307,16 @@
       "name": "users",
       "schema": "",
       "columns": {
-        "kakao_id": {
-          "name": "kakao_id",
+        "id": {
+          "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "external_user_id": {
+          "name": "external_user_id",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "role": {
@@ -220,13 +337,22 @@
           "name": "last_login_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "users_external_user_id_unique": {
+          "name": "users_external_user_id_unique",
+          "columns": [
+            "external_user_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
@@ -234,10 +360,10 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

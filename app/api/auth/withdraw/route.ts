@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, describeDbError } from '@/lib/db';
-import { deleteAccount } from '@/lib/db/accounts';
+import { deleteUser, findExternalUserId } from '@/lib/db/accounts';
 import { refreshAccessToken, unlinkKakaoUser, verifyKakaoId } from '@/lib/auth/kakao';
 import { getSession } from '@/lib/auth/session';
 import type { KakaoTokenResponse } from '@/types/auth';
@@ -94,17 +94,27 @@ export async function POST(request: NextRequest) {
       token.refreshed,
     );
   }
-  if (verified.id !== session.id) {
+  let externalUserId: string | null;
+  try {
+    externalUserId = await findExternalUserId(db, session.id);
+  } catch (err) {
+    console.error('[withdraw] 사용자 조회 실패', describeDbError(err));
+    return keepRefreshedTokens(
+      error(500, 'db', '탈퇴 처리 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.'),
+      token.refreshed,
+    );
+  }
+  // null이면 이미 지워진 계정이다(앞선 탈퇴가 중간에 끊긴 경우) — 카카오 연결 끊기와 쿠키 삭제를 마저 한다
+  if (externalUserId !== null && verified.id !== externalUserId) {
     return keepRefreshedTokens(
       error(403, 'mismatch', '로그인 정보가 맞지 않아요. 다시 로그인한 뒤 탈퇴해 주세요.'),
       token.refreshed,
     );
   }
-  const userId = verified.id;
 
-  // 2. 저장된 개인정보 삭제 — 점수·찜·약관 동의 이력·users를 한 트랜잭션으로 지운다
+  // 2. 저장된 개인정보 삭제 — users를 지우면 점수·찜·약관 동의 이력도 FK로 함께 지워진다
   try {
-    await deleteAccount(db, userId);
+    await deleteUser(db, session.id);
   } catch (err) {
     console.error('[withdraw] DB 삭제 실패', describeDbError(err));
     // 쿠키를 지우지 않아 다시 시도할 수 있게 둔다

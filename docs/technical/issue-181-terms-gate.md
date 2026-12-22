@@ -5,7 +5,7 @@
 그래서 `/agree`에서 동의하지 않고 나가도 로그인 상태로 계산기를 쓸 수 있고, 결과 화면이 점수를 계정에 저장했다.
 
 ## 설계
-> #234에서 바뀜: 쿠키는 사용자별 서명 값이고, 쿠키가 없으면 DB(`user_terms_agreements`)로 판단한다.
+> #236에서 바뀜: 기준은 DB(`user_terms_agreements`)이고, 쿠키는 사용자별로 서명한 캐시다.
 
 동의 여부는 httpOnly 쿠키 `blue_terms_agreed=1`(설정: `app/api/auth/agree/route.ts`)로 판단한다.
 

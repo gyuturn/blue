@@ -2,6 +2,9 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { SessionUser, TokenData } from '@/types/auth';
 import { verifyKakaoId } from '@/lib/auth/kakao';
+import { db, describeDbError } from '@/lib/db';
+import { findExternalUserId } from '@/lib/db/accounts';
+import { withDbTimeout } from '@/lib/db/timeout';
 import {
   SESSION_MAX_AGE,
   checkSessionOwner,
@@ -81,10 +84,17 @@ export async function getSession(): Promise<SessionUser | null> {
 
 // 쓰기 API 전용: 서명된 세션이 아직 카카오에서 유효한 회원인지 확인한다 (#139 — 탈퇴 후 다른 기기 세션)
 // access token은 middleware가 갱신했다면 cookies()에 새 값이 반영되어 있다
-export async function verifySessionOwner(sessionId: string): Promise<OwnerCheck> {
+export async function verifySessionOwner(userId: string): Promise<OwnerCheck | 'unavailable'> {
+  let externalUserId: string | null;
+  try {
+    externalUserId = await withDbTimeout(findExternalUserId(db, userId));
+  } catch (err) {
+    console.error('[session] 사용자 조회 실패:', describeDbError(err));
+    return 'unavailable';
+  }
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value || undefined;
-  return checkSessionOwner(sessionId, accessToken, verifyKakaoId);
+  return checkSessionOwner(externalUserId, accessToken, verifyKakaoId);
 }
 
 export async function clearSession(): Promise<void> {
@@ -96,7 +106,8 @@ export async function clearSession(): Promise<void> {
 }
 
 // verifySessionOwner 결과가 'ok'가 아닐 때의 응답 — 401이면 클라이언트는 "로그인 만료"로 안내한다 (lib/scoreSync.ts)
-export function ownerRejectedResponse(result: Exclude<OwnerCheck, 'ok'>) {
+export function ownerRejectedResponse(result: Exclude<OwnerCheck, 'ok'> | 'unavailable') {
+  if (result === 'unavailable') return NextResponse.json({ error: 'db_unavailable' }, { status: 503 });
   return result === 'mismatch'
     ? NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     : NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

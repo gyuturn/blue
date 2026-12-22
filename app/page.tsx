@@ -39,7 +39,12 @@ const LINKS = [
   { href: '/guide', title: '청약이 처음이라면', description: '용어부터 신청 순서까지 쉽게 알려드려요' },
 ];
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ login?: string | string[] }>;
+}) {
+  const { login } = await searchParams;
   const session = await getSession();
   const server = session ? await getLatestServerRecord(session.id) : null;
 
@@ -49,6 +54,11 @@ export default async function HomePage() {
   return (
     <main className="min-h-screen bg-white">
       <div className="max-w-md mx-auto px-5 pt-8">
+        {login === 'failed' && !session && (
+          <p role="alert" className="mb-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            로그인하지 못했어요. 잠시 후 다시 시도해 주세요.
+          </p>
+        )}
         <section className="pt-4 pb-10">
           <p className="text-sm font-semibold text-blue-600">청약 가점 계산기</p>
           <h1 className="mt-2 text-[30px] font-bold leading-tight text-gray-900">

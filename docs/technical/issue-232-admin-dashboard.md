@@ -19,7 +19,7 @@
        └ DB 오류·테이블 없음   → 제한 모드: 공개 정보(헬스체크, 공개 저장소의 GitHub 이슈·배포)만 표시
 ```
 
-> #234에서 바뀜: 이제 로그인할 때마다 `users`에 행이 생긴다(`role` 기본값 `user`). 관리자 판정은 그대로 `role = 'admin'`이다. 테이블은 `lib/db/migrations`로 만든다.
+> #236에서 바뀜: 로그인할 때마다 `users`에 행이 생긴다(`role` 기본값 `user`). 기본 키는 ULID다. 아래 테이블 정의는 옛 기록이고, 지금 구조는 `docs/technical/issue-236-ulid-terms-documents.md`를 본다.
 
 - `users` 테이블은 **역할이 필요한 사람만** 행을 가진다. 로그인 흐름에 DB 쓰기를 추가하지 않고, 새 개인정보도 수집하지 않는다.
 - 제한 모드는 DB 장애 중에도 장애 상황을 볼 수 있게 하려는 것이다. 보여주는 정보는 이미 공개된 것(`/`, `/api/health/db` 응답, 공개 저장소 이슈·Actions)뿐이다. Sentry·PostHog 데이터는 관리자 확인 없이는 절대 보여주지 않는다.
@@ -37,7 +37,7 @@ CREATE TABLE users (
 
 적용(사용자 조치, DB 복구 후):
 
-`lib/db/migrations`의 SQL을 #234 문서의 순서대로 실행한다. `drizzle-kit push`는 기존 데이터를 채우지 않고 FK를 걸기 때문에 쓰지 않는다.
+`lib/db/migrations`의 SQL을 #236 문서의 순서대로 실행한다. `drizzle-kit push`는 약관 본문을 넣지 않으므로 쓰지 않는다.
 
 이어서 Supabase SQL Editor에서:
 
@@ -46,12 +46,11 @@ CREATE TABLE users (
 -- 정책 없이 RLS만 켜면 API 접근은 모두 거부되고, 테이블 소유자인 앱(Drizzle) 연결은 그대로 동작한다
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 
--- 관리자 등록
-INSERT INTO users (kakao_id, role) VALUES ('<카카오 회원번호>', 'admin')
-  ON CONFLICT (kakao_id) DO UPDATE SET role = 'admin';
+-- 관리자 등록 (#236부터)
+UPDATE users SET role = 'admin' WHERE id = '<ULID>';
 ```
 
-카카오 회원번호는 로그인한 상태에서 `/api/auth/me` 응답의 `id`로 확인한다.
+ULID는 로그인한 상태에서 `/api/auth/me` 응답의 `id`로 확인한다.
 
 > 배포 순서: 테이블이 없으면(42P01) 관리자도 제한 모드로 보인다 — 공개 정보만 보이므로 안전하지만, 머지 뒤 위 SQL을 실행해야 전체 화면이 열린다.
 

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession, ownerRejectedResponse, verifySessionOwner } from '@/lib/auth/session';
 import { hasAgreedTerms, termsRequiredResponse } from '@/lib/auth/terms';
 import { db } from '@/lib/db';
-import { ensureUser } from '@/lib/db/accounts';
 import { favorites } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 
@@ -43,7 +42,6 @@ export async function POST(request: NextRequest) {
     return ownerRejectedResponse(owner);
   }
 
-  await ensureUser(db, session.id);
   const [row] = await db
     .insert(favorites)
     .values({ userId: session.id, houseManageNo, complexName, region })

@@ -9,6 +9,7 @@ export default function AgreePage() {
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleAllAgree = (checked: boolean) => {
     setAllAgreed(checked);
@@ -27,6 +28,7 @@ export default function AgreePage() {
   const handleAgree = async () => {
     if (!canProceed || loading) return;
     setLoading(true);
+    setErrorMessage(null);
     // 로그인을 시작한 화면으로 돌아간다 (#182) — 서버가 검증한 경로를 한 번 더 검증한다
     let redirectTo = '/';
     try {
@@ -40,9 +42,13 @@ export default function AgreePage() {
       } else if (res.status === 401) {
         // 로그인이 만료됐으면 다시 로그인한 뒤 동의받는다
         redirectTo = kakaoLoginHref(returnTo);
+      } else {
+        throw new Error(`동의 저장 실패 (${res.status})`);
       }
     } catch {
-      // 네트워크 오류여도 기존처럼 홈으로 보낸다
+      setErrorMessage('동의를 저장하지 못했어요. 잠시 후 다시 눌러 주세요.');
+      setLoading(false);
+      return;
     }
     // 전체 페이지 이동: 새 약관 동의 쿠키로 서버 게이트를 다시 거치고,
     // 이전에 prefetch된 Router Cache(예: /agree로 보내던 /calculator)를 쓰지 않는다
@@ -118,6 +124,10 @@ export default function AgreePage() {
           본 서비스는 참고용 가이드이며 공식 청약 자격 판정이 아닙니다.<br />
           실제 청약은 청약홈에서 반드시 확인하세요.
         </p>
+
+        {errorMessage && (
+          <p role="alert" className="text-sm text-red-600 text-center mb-3">{errorMessage}</p>
+        )}
 
         {/* 동의 버튼 */}
         <button
