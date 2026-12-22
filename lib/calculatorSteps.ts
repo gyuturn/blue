@@ -14,6 +14,11 @@ function isPastMonth(value: string, now: Date): boolean {
   return y >= 1900 && y * 12 + m <= now.getFullYear() * 12 + now.getMonth() + 1;
 }
 
+// 값을 적었는데 막힌 경우 무엇이 잘못됐는지 알려준다
+function monthMessage(value: string, emptyMessage: string): string {
+  return value ? '1990-01처럼 입력해 주세요 (아직 오지 않은 달은 안 돼요)' : emptyMessage;
+}
+
 /** 이 단계에서 아직 채우지 않은 첫 필수 항목. 다 채웠으면 null */
 export function getMissingField(
   step: CalculatorStepId,
@@ -23,18 +28,18 @@ export function getMissingField(
   switch (step) {
     case 'home':
       if (input.isHomeless && !isPastMonth(input.birthDate, now)) {
-        return { fieldId: 'birthDate', message: '태어난 해와 달을 입력해 주세요' };
+        return { fieldId: 'birthDate', message: monthMessage(input.birthDate, '태어난 해와 달을 입력해 주세요') };
       }
       return null;
     case 'marriage':
       if (input.isMarried && !isPastMonth(input.marriageDate, now)) {
-        return { fieldId: 'marriageDate', message: '혼인신고한 해와 달을 입력해 주세요' };
+        return { fieldId: 'marriageDate', message: monthMessage(input.marriageDate, '혼인신고한 해와 달을 입력해 주세요') };
       }
       return null;
     case 'subscription_account':
       if (input.hasSubscriptionAccount === false) return null;
       if (!isPastMonth(input.subscriptionStartDate, now)) {
-        return { fieldId: 'subscriptionPeriodYears', message: '청약통장 가입기간을 입력해 주세요' };
+        return { fieldId: input.subscriptionStartDate ? 'subscriptionStartDate' : 'subscriptionPeriodYears', message: monthMessage(input.subscriptionStartDate, '청약통장 가입기간을 입력해 주세요') };
       }
       if (input.subscriptionPaymentCount < 1) {
         return { fieldId: 'subscriptionPaymentCount', message: '지금까지 낸 횟수를 입력해 주세요' };

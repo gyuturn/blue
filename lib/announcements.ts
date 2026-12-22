@@ -394,7 +394,7 @@ export function getDdayBadgeStyle(dday: string): { label: string; className: str
   return { label: dday, className: 'bg-blue-100 text-blue-600' };
 }
 
-// 청약통장 정보를 하나라도 입력했는지. 계산기에서 모르면 비워 두라고 안내하므로
+// 청약통장 정보를 하나라도 입력했는지. 필수 입력 도입(#248) 전 저장값은 비어 있을 수 있으므로
 // 전부 비어 있어도 "통장 없음"이 아니라 "아직 모름"으로 다뤄야 한다
 function hasAccountInfo(input: EligibilityInput): boolean {
   return input.subscriptionPaymentCount >= 1 || input.subscriptionBalance > 0 || !!input.subscriptionStartDate;

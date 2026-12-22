@@ -231,7 +231,11 @@ function ResultView({
       maxScore: 17,
       reason: subscriptionReason(input),
       tip: [
-        subscriptionCapped ? MINOR_CAP_NOTE : '통장을 오래 유지할수록 점수가 올라요',
+        subscriptionCapped
+          ? MINOR_CAP_NOTE
+          : input.hasSubscriptionAccount === false
+          ? '통장을 만들면 그날부터 가입 기간이 쌓여요'
+          : '통장을 오래 유지할수록 점수가 올라요',
         spouseBonus > 0 ? SPOUSE_NOTE : '',
       ]
         .filter(Boolean)
@@ -363,7 +367,7 @@ function ResultView({
           </ul>
         </section>
 
-        <DepositSection region={input.region} balance={input.subscriptionBalance} />
+        {input.hasSubscriptionAccount !== false && <DepositSection region={input.region} balance={input.subscriptionBalance} />}
 
         <section className="border-t border-gray-100 py-8">
           <h2 className="text-lg font-bold text-gray-900">특별공급도 확인해 보세요</h2>

@@ -217,6 +217,15 @@ export function calculateSubscriptionBreakdown(
 }
 
 /**
+ * 가점제(민영 1순위)에서 내 가점을 쓸 수 있는지
+ * 유주택 세대는 1순위 가점제 대상에서 제외되고(주택공급에 관한 규칙 제28조제6항), 통장이 없으면 신청할 수 없다.
+ * 통장 보유 여부를 모르는 이전 저장값은 쓸 수 있는 것으로 본다.
+ */
+export function canUseScore(input: Pick<EligibilityInput, 'isHomeless' | 'hasSubscriptionAccount'>): boolean {
+  return input.isHomeless && input.hasSubscriptionAccount !== false;
+}
+
+/**
  * 총점 계산 및 등급/포지셔닝 결정
  * 총점 = 무주택(0~32) + 부양가족(0~35) + 청약통장(0~17) = 0~84점
  */

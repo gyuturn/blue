@@ -243,7 +243,6 @@ export default function CalculatorPage() {
           </p>
           <button
             onClick={handleNext}
-            aria-disabled={missing !== null}
             className={`w-full py-4 rounded-2xl pressable text-base font-semibold ${
               missing ? 'bg-gray-200 text-gray-600' : 'bg-blue-600 hover:bg-blue-700 text-white'
             }`}
@@ -436,6 +435,7 @@ function HomeStep({
           <input
             id="birthDate"
             type="month"
+            placeholder="예: 1990-01"
             value={birthDate}
             onChange={(e) => onChange('birthDate', e.target.value)}
             className={inputClass}
@@ -513,6 +513,7 @@ function MarriageStep({
           <input
             id="marriageDate"
             type="month"
+            placeholder="예: 2022-05"
             max={today}
             value={marriageDate}
             onChange={(e) => onChange('marriageDate', e.target.value)}
@@ -864,7 +865,7 @@ function RegionStep({ region, onChange }: { region: string; onChange: OnChange }
         role="group"
         aria-label="사는 곳"
         tabIndex={-1}
-        className="grid grid-cols-2 gap-2 focus:outline-none"
+        className="grid grid-cols-2 gap-2 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         {REGIONS.map((r) => (
           <button

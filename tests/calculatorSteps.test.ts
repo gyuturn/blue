@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getMissingField } from '../lib/calculatorSteps.ts';
-import { calculateSpecialSupply, calculateTotalScore } from '../lib/calculator.ts';
+import { calculateSpecialSupply, canUseScore, calculateTotalScore } from '../lib/calculator.ts';
 import type { EligibilityInput } from '../types/index.ts';
 
 const now = new Date(2026, 11, 22);
@@ -62,4 +62,15 @@ test('사는 곳은 필수, 가족·자녀는 0명도 통과', () => {
   assert.equal(field('region', { region: '경기도' }), null);
   assert.equal(field('family'), null);
   assert.equal(field('children'), null);
+});
+
+test('날짜를 적었는데 형식이 틀리면 형식을 알려준다', () => {
+  assert.match(getMissingField('home', { ...blank, birthDate: '199001' }, now)!.message, /1990-01처럼/);
+  assert.equal(field('subscription_account', { subscriptionStartDate: '2027-01' }), 'subscriptionStartDate');
+});
+
+test('가점제 사용 가능 여부: 유주택·통장 없음은 불가, 이전 저장값(모름)은 가능', () => {
+  assert.equal(canUseScore({ isHomeless: false }), false);
+  assert.equal(canUseScore({ isHomeless: true, hasSubscriptionAccount: false }), false);
+  assert.equal(canUseScore({ isHomeless: true }), true);
 });
