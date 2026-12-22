@@ -21,7 +21,7 @@ export function SpecialSupplyChips({
 
   return (
     <div>
-      <p className="text-[11px] font-semibold text-gray-500 mb-1">
+      <p className="text-xs font-semibold text-gray-500 mb-1">
         특별공급
         {counts.generalTotal > 0 && (
           <span className="font-normal text-gray-400"> · 일반공급 {counts.generalTotal.toLocaleString()}세대</span>
@@ -65,14 +65,14 @@ export function CompetitionSummary({
       </span>
       <ul className="mt-1.5 space-y-0.5">
         {reasons.map((r) => (
-          <li key={r.text} className="flex gap-1.5 text-[11px] leading-snug text-gray-600">
+          <li key={r.text} className="flex gap-1.5 text-xs leading-snug text-gray-600">
             <span className={`flex-shrink-0 w-2 font-bold ${REASON_ICON[r.tone].className}`}>
               {REASON_ICON[r.tone].mark}
             </span>
             <span className="min-w-0 break-words">{r.text}</span>
           </li>
         ))}
-        {hidden > 0 && <li className="pl-3.5 text-[11px] text-gray-400">외 {hidden}개 — 눌러서 자세히 보기</li>}
+        {hidden > 0 && <li className="pl-3.5 text-xs text-gray-400">외 {hidden}개 — 눌러서 자세히 보기</li>}
       </ul>
     </div>
   );

@@ -63,6 +63,7 @@ PM이 정리한 요구사항을 바탕으로 UI/UX 기획을 담당합니다.
 - `components/StepIndicator.tsx`: 다단계 입력 폼의 진행 표시 (계산기 플로우)
 - `components/GuideAccordion.tsx`: 가이드 페이지용 아코디언
 - `components/Disclaimer.tsx`: 법적 고지/면책 문구
+- `components/layout/BottomNav.tsx`: 하단 탭 메뉴 — 화면 아래에 붙는 버튼은 `bottom-(--tab-bar-height)`로 띄운다
 - `components/layout/Header.tsx`: 공통 헤더 (인증 상태에 따라 `UserProfileDropdown`/`KakaoLoginButton` 분기)
 
 ## 명령어

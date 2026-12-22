@@ -12,8 +12,8 @@ export function normalizeSiteUrl(raw: string | undefined): string {
 
 export const SITE_URL = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 
-/** 검색엔진에 노출할 공개 페이지 (로그인 없이 볼 수 있는 페이지만) */
-export const PUBLIC_PATHS = ['/', '/announcements', '/guide', '/terms', '/privacy'] as const;
+/** 검색엔진에 노출할 공개 페이지 (로그인 없이 볼 수 있는 페이지만). /announcements는 대표 주소가 /라 뺀다 (#246) */
+export const PUBLIC_PATHS = ['/', '/guide', '/terms', '/privacy'] as const;
 
 /** 크롤링에서 제외할 경로 — API, 로그인 후 개인 화면 */
 export const DISALLOWED_PATHS = ['/api/', '/agree', '/withdraw', '/result', '/admin'] as const;

@@ -44,7 +44,7 @@
 
 | 경로 | 렌더링 | 하는 일 | 주요 의존 |
 |---|---|---|---|
-| `/` | Server | 로그인 + 저장된 점수 있으면 공고로 리다이렉트, 아니면 랜딩 · 최근 점수 카드 | `lib/home.ts`, `lib/db` |
+| `/` | Server | 누구에게나 공고 목록 (#246). `/announcements`와 같은 화면 | `components/announcements/AnnouncementsScreen.tsx` |
 | `/calculator` | Client | 단계별 입력 | `lib/calculator.ts` |
 | `/result` | Client | 가점·특별공급 결과, 로그인 시 계정 저장 | `lib/calculator.ts`, `lib/scoreSync.ts` |
 | `/announcements` | Client | 공고 목록 · 지역 필터 · 지도 · 상세 팝업 · 즐겨찾기 | `/api/announcements/*`, `useFavorites` |

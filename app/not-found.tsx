@@ -23,13 +23,7 @@ export default function NotFound() {
             href="/"
             className="block w-full rounded-2xl bg-blue-600 py-4 text-center text-base font-semibold text-white pressable hover:bg-blue-700"
           >
-            홈으로 가기
-          </Link>
-          <Link
-            href="/announcements"
-            className="block w-full rounded-2xl border border-gray-200 bg-white py-4 text-center text-base font-semibold text-gray-700 pressable hover:bg-gray-50"
-          >
-            청약 공고 보기
+            청약 공고 보러 가기
           </Link>
         </div>
       </div>
