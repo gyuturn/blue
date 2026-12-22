@@ -94,7 +94,7 @@ export default function WithdrawForm({ nickname }: { nickname: string }) {
       <button
         onClick={handleWithdraw}
         disabled={!confirmed || loading}
-        className={`mt-4 w-full rounded-xl py-4 text-base font-bold transition-all ${
+        className={`mt-4 w-full rounded-xl py-4 pressable text-base font-bold ${
           confirmed && !loading
             ? 'bg-red-600 text-white shadow-md hover:bg-red-700'
             : 'cursor-not-allowed bg-gray-200 text-gray-400'

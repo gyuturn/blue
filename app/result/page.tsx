@@ -268,7 +268,7 @@ function ResultView({
       <div className="max-w-md mx-auto px-5 pt-4">
         <button
           onClick={onRecalculate}
-          className="-ml-2 flex items-center gap-1 rounded-full px-2 py-2 text-sm text-gray-500 hover:bg-gray-100"
+          className="pressable -ml-2 flex items-center gap-1 rounded-full px-2 py-2 text-sm text-gray-500 hover:bg-gray-100"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -399,7 +399,7 @@ function ResultView({
         <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={onAnnouncements}
-            className="w-full rounded-2xl bg-blue-600 py-4 text-base font-semibold text-white transition-all hover:bg-blue-700 active:scale-[0.99]"
+            className="w-full rounded-2xl bg-blue-600 py-4 text-base font-semibold text-white pressable hover:bg-blue-700"
           >
             내 점수로 청약 공고 보기
           </button>

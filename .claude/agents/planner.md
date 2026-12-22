@@ -53,7 +53,11 @@ PM이 정리한 요구사항을 바탕으로 UI/UX 기획을 담당합니다.
 ## Next.js/Tailwind 컴포넌트 가이드
 프로젝트에 이미 있는 공용 컴포넌트를 우선 재사용한다:
 - `components/ui/Accordion.tsx`: 접고 펼치는 상세 정보 (가점 항목별 설명 등)
-- `components/ui/BottomSheet.tsx`: 모바일 하단 시트 (필터, 상세 옵션 선택)
+- `components/ui/BottomSheet.tsx`: 모바일 하단 시트 (필터, 상세 옵션 선택) — 드래그·플릭으로 닫힘
+- `components/ui/SegmentedControl.tsx`: 2~4개 보기 전환 탭
+- `components/ui/Switch.tsx`: 켜기/끄기
+- `components/ui/Collapse.tsx`: 부드럽게 펼치고 접기
+- 누름 반응: 버튼·칩은 `pressable`, 카드는 `pressable-card` 클래스 (`docs/technical/issue-242-ios-touch-motion.md`)
 - `components/ui/Tooltip.tsx` / `components/Tooltip.tsx`: 청약 용어 설명
 - `components/StepIndicator.tsx`: 다단계 입력 폼의 진행 표시 (계산기 플로우)
 - `components/GuideAccordion.tsx`: 가이드 페이지용 아코디언

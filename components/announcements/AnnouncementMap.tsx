@@ -251,7 +251,7 @@ export default function AnnouncementMap({ region, announcements, onOpenDetail, u
           <button
             type="button"
             onClick={moveToUser}
-            className="absolute bottom-3 right-3 z-10 rounded-full bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-md"
+            className="pressable absolute bottom-3 right-3 z-10 rounded-full bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-md"
           >
             📍 내 위치
           </button>
@@ -271,7 +271,7 @@ export default function AnnouncementMap({ region, announcements, onOpenDetail, u
       </div>
 
       {selected ? (
-        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div key={selected.id} className="animate-pop-in origin-top rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <p className="flex-1 text-sm font-bold leading-snug text-gray-900">{selected.complexName}</p>
             {dday && dday !== '마감' && (
@@ -287,7 +287,7 @@ export default function AnnouncementMap({ region, announcements, onOpenDetail, u
           <button
             type="button"
             onClick={() => onOpenDetail(selected)}
-            className="mt-3 w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            className="mt-3 w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white pressable hover:bg-blue-700"
           >
             상세 보기
           </button>

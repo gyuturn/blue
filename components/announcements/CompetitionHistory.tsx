@@ -134,7 +134,7 @@ export function CompetitionHistory({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPicked(t)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                className={`shrink-0 rounded-full px-3 py-1 pressable text-[11px] font-semibold ${
                   active
                     ? 'bg-gray-900 text-white'
                     : isMine(t)

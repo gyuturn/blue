@@ -40,7 +40,7 @@ export default function UserProfileDropdown({ user }: Props) {
       <button
         onClick={() => setOpen((v) => !v)}
         // ph-no-capture: 닉네임·프로필 이미지를 세션 녹화에서 제외 (#169)
-        className="ph-no-capture flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg hover:bg-gray-100 transition-colors"
+        className="ph-no-capture flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 sm:gap-2 sm:px-3 rounded-lg pressable hover:bg-gray-100"
       >
         {user.profileImage ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -65,7 +65,7 @@ export default function UserProfileDropdown({ user }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-50">
+        <div className="animate-pop-in origin-top-right absolute right-0 mt-1 w-36 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-50">
           <button
             onClick={handleLogout}
             className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
