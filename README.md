@@ -274,7 +274,7 @@ flowchart TB
 | 1 | ✅ | ~~`blue_session` 쿠키가 서명되지 않은 JSON~~ → HMAC-SHA256 서명 + 만료(exp) 검증으로 해결 (#176). 쓰기 API(점수 저장·즐겨찾기 추가)는 카카오 토큰으로 본인 재확인 (#139). 운영에 `SESSION_SECRET` 등록 권장 — 없으면 `KAKAO_CLIENT_SECRET` 파생 키로 대체 | `lib/auth/sessionToken.ts` · [설계](docs/technical/issue-176-signed-session.md) |
 | 2 | 🟡 | CD가 동기화하는 환경변수에 `RTMS_API_KEY` · `KAKAO_REST_API_KEY` · `NEXT_PUBLIC_KAKAO_JS_KEY` 없음 (Vercel 대시보드 수동 설정인지 확인 필요) | `.github/workflows/cd.yml` |
 | 3 | 🟡 | CI가 `npm test`를 돌리지 않음 — 가점 계산 회귀 테스트가 머지 게이트에 없음. 추가하려면 CI Node 20 → 22.6+ 상향 필요(`--experimental-strip-types`) | `.github/workflows/ci.yml` |
-| 3-1 | 🟡 | CD가 `KAKAO_CLIENT_SECRET` · `DATABASE_URL`을 Vercel에 `"type": "plain"`으로 저장 (encrypted/sensitive 아님) | `.github/workflows/cd.yml` |
+| 3-1 | ✅ | ~~CD가 `KAKAO_CLIENT_SECRET` · `DATABASE_URL`을 Vercel에 `"type": "plain"`으로 저장~~ → 서버 전용 값은 `sensitive`로 동기화 | `.github/workflows/cd.yml` |
 | 3-2 | ⚪ | `/api/auth/agree`의 `redirect` 쿼리 미검증 — 절대 URL이면 외부로 리다이렉트 (POST 전용이라 영향 낮음) | `app/api/auth/agree/route.ts` |
 | 4 | ⚪ | `@supabase/supabase-js` 의존성 미사용 (DB는 `postgres` 드라이버로 직접 연결) | `package.json` |
 | 5 | ⚪ | `Dockerfile` · `docker-compose.yml`은 실제 배포 경로(Vercel)에 쓰이지 않음 | 루트 |

@@ -159,7 +159,7 @@
 flowchart LR
     dev["feature/issue-N-*"] -- PR --> ci["CI (ci.yml)<br/>npm ci → build → lint"]
     ci -- 통과 --> merge["squash merge → main"]
-    merge --> cd["CD (cd.yml)<br/>vercel pull → env sync(5개) → vercel build → deploy --prod"]
+    merge --> cd["CD (cd.yml)<br/>vercel pull → env sync(공개 값 plain · 서버 전용 sensitive) → vercel build → deploy --prod"]
     cd --> prod["Vercel Production"]
 ```
 
@@ -175,7 +175,7 @@ README의 [점검 포인트](../../README.md#️-점검-포인트-코드-기준�
 1. ✅ **세션 쿠키 위변조** — 해결 (#176): `blue_session`을 HMAC-SHA256으로 서명하고 `getSession()`이 서명·만료를 검증한다. 탈퇴 후 다른 기기 세션의 쓰기는 카카오 재확인으로 차단 (#139). 상세: [`issue-176-signed-session.md`](../technical/issue-176-signed-session.md)
 2. 🟡 CD env sync에 선택 변수 3개 누락 — Vercel 대시보드에 수동 설정되어 있는지 확인.
 3. 🟡 CI에 `npm test` 없음 — 가점 계산 회귀가 머지 게이트를 통과할 수 있음. 추가 시 CI Node를 22.6+로 올려야 한다.
-   - 3-1. 🟡 CD env sync가 비밀값(`KAKAO_CLIENT_SECRET`, `DATABASE_URL`)을 `"type": "plain"`으로 저장.
+   - 3-1. ✅ ~~CD env sync가 비밀값을 `"type": "plain"`으로 저장~~ → 서버 전용 값은 `sensitive`로 동기화 (#238).
    - 3-2. ⚪ `/api/auth/agree`의 `redirect` 쿼리 미검증 (오픈 리다이렉트, POST 전용).
    - 3-3. ⚪ 콜백이 약관 확인 전에 세션 쿠키를 설정 — 미동의 사용자도 로그인 상태로 `/agree`에 도달.
 4. ⚪ `@supabase/supabase-js` 미사용 의존성 / CI의 `NEXT_PUBLIC_SUPABASE_URL` 미사용.

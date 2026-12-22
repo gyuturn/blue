@@ -59,7 +59,7 @@ ULID는 로그인한 상태에서 `/api/auth/me` 응답의 `id`로 확인한다.
 모든 외부 호출은 서버 컴포넌트에서만 한다. 키는 `NEXT_PUBLIC_` 접두사가 없으므로 브라우저 번들에 들어가지 않는다.
 섹션마다 `<Suspense>`로 나눠 한 출처가 실패해도 다른 섹션은 그대로 보인다.
 
-| 출처 | 모듈 | 환경변수 (Vercel에 **Sensitive**로 직접 등록, `cd.yml` 경유 X) | 캐시 TTL |
+| 출처 | 모듈 | 환경변수 (토큰·키는 GitHub `prd` 시크릿에 등록 → `cd.yml`이 Vercel에 **sensitive**로 동기화함) | 캐시 TTL |
 |---|---|---|---|
 | 헬스체크 | `lib/admin/health.ts` | 없음 (`SITE_URL`) | 15초 |
 | GitHub | `lib/admin/github.ts` | `ADMIN_GITHUB_TOKEN` (권장 — 없으면 공개 API 60회/시를 Vercel IP 단위로 나눠 써서 금방 한도에 걸린다. fine-grained, 이 저장소 Issues·Actions 읽기만) | 2분 (토큰 없으면 5분) |
@@ -68,7 +68,9 @@ ULID는 로그인한 상태에서 `/api/auth/me` 응답의 `id`로 확인한다.
 
 - 캐시: `lib/admin/cache.ts` 인스턴스 메모리 TTL 캐시. 실패하면 마지막 정상값을 `stale: true`로 돌려준다(카드에 "n분 전 데이터" 표시).
 - 결과 형식: `{ ok, data, fetchedAt, stale, error?: { code, message } }`. `code`: `not_configured | unauthorized | rate_limited | timeout | upstream | bad_response`.
-- `cd.yml`의 `sync_env`는 값을 `plain`으로 저장하므로 관리 토큰은 거기에 넣지 않는다.
+- 관리 토큰 3개(`ADMIN_GITHUB_TOKEN`, `SENTRY_READ_TOKEN`, `POSTHOG_PERSONAL_API_KEY`)는 GitHub → Settings → Environments → `prd` 시크릿에만 등록한다. main에 머지하거나 Actions → CD → Run workflow를 실행하면 `cd.yml`의 `sync_env`가 Vercel에 `sensitive`로 동기화한다. Vercel에 직접 넣은 값은 다음 배포 때 GitHub 값으로 덮어쓴다(시크릿이 비어 있으면 건너뛰어 Vercel 값이 남는다).
+- `SENTRY_ORG`, `SENTRY_PROJECT`, `POSTHOG_PROJECT_ID`, `POSTHOG_API_HOST`는 비밀이 아니고 코드에 기본값이 있어 동기화하지 않는다. 바꿀 때만 Vercel에 직접 등록한다.
+- sensitive 값은 저장 후 다시 볼 수 없고, `vercel pull`은 값 대신 `[SENSITIVE]`라는 문자열을 쓴다. 그래서 **빌드 중에는 서버 전용 값이 없다.** `/admin`은 `force-dynamic`이라 빌드 때 외부 API를 부르지 않고, `lib/db`는 `[SENSITIVE]`를 미설정으로 취급한다(`lib/db/connection.ts`). 빌드 때 실행되는 코드(정적 페이지, 모듈 최상위)가 서버 전용 값의 실제 내용을 요구하지 않게 한다.
 - 권장 권한: GitHub fine-grained PAT(이 저장소, Actions·Issues read) / Sentry 토큰(`org:read`, `project:read`, `event:read`, 소스맵 업로드 토큰과 별개) / PostHog 개인 키(프로젝트 825459, `query:read`, `insight:read`, `session_recording:read`).
 
 ### 호출 목록
