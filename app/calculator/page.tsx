@@ -137,7 +137,7 @@ export default function CalculatorPage() {
   return (
     <main className="min-h-screen bg-white">
       <div className="max-w-md mx-auto px-5">
-        <div className="sticky top-14 z-10 bg-white pt-3 pb-4">
+        <div className="edge-fade sticky top-14 z-10 bg-white pt-3 pb-4">
           <div className="flex items-center gap-3">
             <button
               onClick={handleBack}
@@ -211,13 +211,13 @@ export default function CalculatorPage() {
         <div className="h-44" />
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-100 bg-white pt-3">
+      <div className="material-bottom fixed inset-x-0 bottom-0 z-20 pt-3">
         <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <p className="text-center text-sm text-gray-500 mb-2" aria-live="polite">
+          <p className="text-center text-sm font-medium text-gray-600 mb-2" aria-live="polite">
             {step <= 4 ? (
               <>
                 지금까지 예상 <span className="font-bold text-blue-600 tabular-nums">{scoreSoFar}점</span>
-                <span className="text-gray-400"> / 84점</span>
+                <span className="text-gray-500"> / 84점</span>
               </>
             ) : (
               '이 질문은 점수와 상관없어요 · 특별공급 확인용'
@@ -241,7 +241,7 @@ function Question({ title, description }: { title: ReactNode; description?: Reac
       <h1
         id="question-title"
         tabIndex={-1}
-        className="text-[26px] leading-snug font-bold text-gray-900 whitespace-pre-line focus:outline-none"
+        className="text-[26px] leading-snug tracking-[-0.02em] font-bold text-gray-900 whitespace-pre-line focus:outline-none"
       >
         {title}
       </h1>

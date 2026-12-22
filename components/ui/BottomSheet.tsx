@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { animate, motionValue } from 'motion';
-import { addSample, releaseVelocity, rubberBand, shouldDismiss, type GestureSample } from '@/lib/gesture';
+import { addSample, appleSpring, releaseVelocity, rubberBand, shouldDismiss, type GestureSample } from '@/lib/gesture';
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -47,12 +47,18 @@ function isSheetEntry(state: unknown): boolean {
   return !!(state && typeof state === 'object' && (state as Record<string, unknown>)[HISTORY_KEY]);
 }
 
-// 임계 감쇠에 가까운 스프링: 빠르게 붙고 튀지 않는다 (#242)
-const SPRING = { type: 'spring', stiffness: 380, damping: 38, mass: 1, restDelta: 0.5, restSpeed: 10 } as const;
+// 스프링은 apple-design 스킬 기준 (#244): 기본은 튀지 않고, 손으로 끌다 놓았을 때만 살짝 튄다
+const REST = { restDelta: 0.5, restSpeed: 10 };
+const OPEN_SPRING = { ...appleSpring(1, 0.4), ...REST };
+const CLOSE_SPRING = { ...appleSpring(1, 0.3), ...REST };
+const RELEASE_SPRING = { ...appleSpring(0.8, 0.3), ...REST };
+// 동작 줄이기 설정에서는 움직이는 대신 이 시간 동안 서서히 나타나고 사라진다 (초)
+const FADE_SECONDS = 0.2;
 // 이만큼 움직이면 가로·세로 중 어느 쪽인지 정한다 (px)
+// 본문은 브라우저 스크롤이 먼저 시작되면 끌 수 없으므로 작게 잡는다
 const AXIS_LOCK_PX = 3;
-// 버튼·링크 위에서는 손떨림이 드래그로 바뀌어 탭이 취소되지 않도록 더 크게 잡는다
-const TAPPABLE_AXIS_LOCK_PX = 10;
+// 상단 핸들과 버튼·링크 위에서는 손떨림이 드래그로 바뀌어 탭이 취소되지 않도록 더 크게 잡는다
+const STEADY_AXIS_LOCK_PX = 10;
 // 닫을 때 화면 밖 이만큼 더 먼 곳을 목표로 한다. 스프링이 느려지는 끝부분이 화면 밖에 놓여 빨리 닫힌다 (px)
 const CLOSE_OVERSHOOT_PX = 80;
 
@@ -109,6 +115,9 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
     const y = motionValue(0);
     let height = panel.offsetHeight;
     let animation: { stop: () => void } | null = null;
+    // 동작 줄이기 전용 투명도 (평소에는 항상 1)
+    let opacity = reduceMotion ? 0 : 1;
+    let fade: { stop: () => void } | null = null;
     let closing: 'user' | 'history' | null = null;
     let finished = false;
     let drag: Drag | null = null;
@@ -117,6 +126,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       if (finished) return;
       finished = true;
       animation?.stop();
+      fade?.stop();
       onCloseRef.current();
     };
 
@@ -127,19 +137,35 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
 
     const render = (value: number) => {
       panel.style.transform = `translate3d(0, ${value}px, 0)`;
-      dim.style.opacity = String(Math.min(1, Math.max(0, 1 - value / Math.max(height, 1))));
+      panel.style.opacity = String(opacity);
+      dim.style.opacity = String(opacity * Math.min(1, Math.max(0, 1 - value / Math.max(height, 1))));
       finishIfClosed();
     };
     const unsubscribe = y.on('change', render);
 
-    const springTo = (target: number, velocity = 0) => {
+    const fadeTo = (target: number, onComplete?: () => void) => {
+      fade?.stop();
+      fade = animate(opacity, target, {
+        duration: FADE_SECONDS,
+        ease: 'easeOut',
+        onUpdate: (value) => {
+          opacity = value;
+          render(y.get());
+        },
+        onComplete,
+      });
+    };
+
+    const springTo = (target: number, spring: typeof OPEN_SPRING, velocity = 0) => {
       animation?.stop();
       if (reduceMotion) {
+        // 닫힐 때는 있던 자리에서 사라지고, 그 밖에는 자리를 바로 옮긴다
+        if (closing) return;
         y.jump(target);
         render(target);
         return;
       }
-      animation = animate(y, target, { ...SPRING, velocity, onComplete: finishIfClosed });
+      animation = animate(y, target, { ...spring, velocity, onComplete: finishIfClosed });
     };
 
     const close = (by: 'user' | 'history', velocity = 0) => {
@@ -150,12 +176,14 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       }
       drag = null;
       closing = by;
-      springTo(height + CLOSE_OVERSHOOT_PX, Math.max(velocity, 0));
+      if (reduceMotion) fadeTo(0, finish);
+      else springTo(height + CLOSE_OVERSHOOT_PX, CLOSE_SPRING, Math.max(velocity, 0));
     };
     requestCloseRef.current = (byHistory) => close(byHistory ? 'history' : 'user', y.getVelocity());
 
     const startDragging = (d: Drag, pointerY: number, t: number) => {
       animation?.stop();
+      if (closing && reduceMotion) fadeTo(1);
       closing = null;
       d.phase = 'dragging';
       d.startY = pointerY;
@@ -175,7 +203,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       if (!d || d.phase !== 'dragging') return;
       const velocity = releaseVelocity(d.samples, t);
       if (shouldDismiss(y.get(), velocity, height)) close('user', velocity);
-      else springTo(0, velocity);
+      else springTo(0, RELEASE_SPRING, velocity);
     };
 
     // 끄는 도중 손가락이 닿은 요소가 사라지면(로딩 화면 → 상세) 이벤트가 panel까지 올라오지 않는다.
@@ -234,9 +262,9 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       if (d.phase === 'pending') {
         const dx = touch.clientX - d.startX;
         const dy = touch.clientY - d.startY;
-        const tappable = e.target instanceof Element && e.target.closest('button, a, [tabindex]');
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < (tappable ? TAPPABLE_AXIS_LOCK_PX : AXIS_LOCK_PX)) return;
         const onHeader = header.contains(e.target as Node);
+        const steady = onHeader || (e.target instanceof Element && e.target.closest('button, a, [tabindex]'));
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < (steady ? STEADY_AXIS_LOCK_PX : AXIS_LOCK_PX)) return;
         const wantsDrag = Math.abs(dy) > Math.abs(dx) && (onHeader || (dy > 0 && !canScrollUp(e.target, panel)));
         // 가로로 밀거나 본문을 스크롤하는 손짓은 브라우저에 맡긴다
         if (!wantsDrag || !e.cancelable) {
@@ -285,12 +313,13 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
       render(y.get());
       if (finished) return;
       if (drag && wasDragging) drag.base += reduceMotion ? 0 : delta;
-      else springTo(closing ? height + CLOSE_OVERSHOOT_PX : 0, velocity);
+      else springTo(closing ? height + CLOSE_OVERSHOOT_PX : 0, closing ? CLOSE_SPRING : OPEN_SPRING, velocity);
     });
 
     y.jump(height);
     render(height);
-    springTo(0);
+    springTo(0, OPEN_SPRING);
+    if (reduceMotion) fadeTo(1);
     resizeObserver.observe(panel);
     panel.addEventListener('touchstart', onTouchStart, { passive: true });
     panel.addEventListener('touchmove', onTouchMove, { passive: false });
@@ -304,6 +333,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
     return () => {
       finished = true;
       animation?.stop();
+      fade?.stop();
       releaseTarget?.();
       unsubscribe();
       resizeObserver.disconnect();
@@ -370,10 +400,10 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
         className="relative flex max-h-[85vh] w-full flex-col rounded-t-2xl bg-white will-change-transform after:absolute after:inset-x-0 after:top-full after:h-screen after:bg-white"
         style={{ transform: 'translate3d(0, 100%, 0)' }}
       >
-        {/* 드래그 핸들 + 닫기 버튼 (본문을 스크롤해도 그대로 있다) */}
+        {/* 드래그 핸들 + 닫기 버튼 — 본문이 반투명한 머리 아래로 스크롤된다 */}
         <div
           ref={headerRef}
-          className="relative flex h-11 shrink-0 cursor-grab touch-none select-none justify-center pt-3 active:cursor-grabbing"
+          className="material-top absolute inset-x-0 top-0 z-10 flex h-11 cursor-grab touch-none select-none justify-center pt-3 before:rounded-t-2xl active:cursor-grabbing"
         >
           <div className="h-1 w-10 rounded-full bg-gray-300" />
           <button
@@ -387,7 +417,7 @@ export function BottomSheet({ isOpen, onClose, children }: BottomSheetProps) {
             </svg>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-t-2xl pt-11">{children}</div>
       </div>
     </div>
   );

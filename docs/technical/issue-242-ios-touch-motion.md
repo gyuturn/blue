@@ -1,5 +1,7 @@
 # #242 iOS 수준의 터치 반응·드래그·전환
 
+> 스프링 값·닫힘 판정·동작 줄이기는 #244에서 바뀌었다: `docs/technical/issue-244-apple-design-skill.md`
+
 ## 라이브러리 선택
 | 후보 | 판단 |
 |---|---|
@@ -34,4 +36,3 @@
 ## 접근성·호환
 - `prefers-reduced-motion`: 이동·크기 변화를 없애고 누름은 투명도로 표시한다.
 - `linear()`·`::details-content` 미지원 브라우저는 일반 곡선·즉시 펼침으로 동작한다.
-- 웹에는 iOS Safari용 진동(햅틱) API가 없어 제외했다.

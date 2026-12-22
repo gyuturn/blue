@@ -395,7 +395,7 @@ function ResultView({
         <div className="h-44" />
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-100 bg-white pt-3">
+      <div className="material-bottom fixed inset-x-0 bottom-0 z-20 pt-3">
         <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={onAnnouncements}

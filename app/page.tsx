@@ -61,7 +61,7 @@ export default async function HomePage({
         )}
         <section className="pt-4 pb-10">
           <p className="text-sm font-semibold text-blue-600">청약 가점 계산기</p>
-          <h1 className="mt-2 text-[30px] font-bold leading-tight text-gray-900">
+          <h1 className="mt-2 text-[30px] font-bold leading-tight tracking-[-0.02em] text-gray-900">
             내 청약 점수,
             <br />
             1분이면 알 수 있어요
@@ -119,7 +119,7 @@ export default async function HomePage({
         <div className="h-36" />
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-100 bg-white pt-3">
+      <div className="material-bottom fixed inset-x-0 bottom-0 z-20 pt-3">
         <div className="max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {session ? (
             <Link

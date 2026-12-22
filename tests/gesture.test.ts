@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSample, releaseVelocity, rubberBand, shouldDismiss, type GestureSample } from '../lib/gesture.ts';
+import { addSample, appleSpring, projectMomentum, releaseVelocity, rubberBand, shouldDismiss, type GestureSample } from '../lib/gesture.ts';
 
 test('rubberBand: 당길수록 저항이 커지고 한계를 넘지 않는다', () => {
   assert.equal(rubberBand(0, 600), 0);
@@ -31,9 +31,22 @@ test('addSample: 오래된 기록은 버린다', () => {
 
 test('shouldDismiss: 거리와 튕긴 방향으로 판정한다', () => {
   assert.equal(shouldDismiss(50, 0, 600), false);
-  assert.equal(shouldDismiss(300, 0, 600), true);
+  assert.equal(shouldDismiss(299, 0, 600), false);
+  assert.equal(shouldDismiss(301, 0, 600), true);
   assert.equal(shouldDismiss(30, 900, 600), true, '조금 끌어도 아래로 튕기면 닫힌다');
   assert.equal(shouldDismiss(400, -900, 600), false, '많이 끌었어도 위로 튕기면 돌아온다');
   assert.equal(shouldDismiss(0, 900, 600), false);
   assert.equal(shouldDismiss(-20, 900, 600), false);
+});
+
+test('projectMomentum: 애플 감속 공식', () => {
+  assert.equal(projectMomentum(0), 0);
+  assert.ok(Math.abs(projectMomentum(1000) - 499) < 0.001);
+  assert.ok(Math.abs(projectMomentum(-1000, 0.99) + 99) < 0.001);
+});
+
+test('appleSpring: 감쇠비 1은 임계 감쇠다', () => {
+  const { stiffness, damping, mass } = appleSpring(1, 0.4);
+  assert.ok(Math.abs(damping - 2 * Math.sqrt(stiffness * mass)) < 1e-9);
+  assert.ok(Math.abs(appleSpring(0.8, 0.4).damping / damping - 0.8) < 1e-9);
 });
