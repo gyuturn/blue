@@ -394,12 +394,10 @@ export function getDdayBadgeStyle(dday: string): { label: string; className: str
   return { label: dday, className: 'bg-blue-100 text-blue-600' };
 }
 
-// 일반공급 자격 여부
-export function getGeneralSupplyLabel(input: EligibilityInput): { eligible: boolean; text: string } {
-  if (input.isHomeless && input.subscriptionPaymentCount >= 1) {
-    return { eligible: true, text: '일반공급 자격 있음' };
-  }
-  return { eligible: false, text: '일반공급 자격 미충족' };
+// 청약통장 정보를 하나라도 입력했는지. 계산기에서 모르면 비워 두라고 안내하므로
+// 전부 비어 있어도 "통장 없음"이 아니라 "아직 모름"으로 다뤄야 한다
+function hasAccountInfo(input: EligibilityInput): boolean {
+  return input.subscriptionPaymentCount >= 1 || input.subscriptionBalance > 0 || !!input.subscriptionStartDate;
 }
 
 // 공고가 제공하는 특별공급 유형 목록 (세대수 + 내 자격 매칭 여부)
@@ -441,7 +439,7 @@ export function getSpecialSupplyBadges(
 }
 
 // 경쟁 분석: 라벨 + "왜 그런지" 이유 목록
-export type CompetitionLevel = 'good' | 'fair' | 'hard' | 'notApplicable';
+export type CompetitionLevel = 'good' | 'fair' | 'hard' | 'needsInfo' | 'notApplicable';
 
 export interface CompetitionReason {
   tone: 'plus' | 'minus' | 'info';
@@ -459,7 +457,8 @@ const LEVEL_META: Record<CompetitionLevel, { label: string; style: string }> = {
   good: { label: '경쟁력 높음', style: 'bg-green-100 text-green-700' },
   fair: { label: '도전해볼 만함', style: 'bg-yellow-100 text-yellow-700' },
   hard: { label: '경쟁 어려울 수 있음', style: 'bg-gray-100 text-gray-600' },
-  notApplicable: { label: '신청 대상 아님', style: 'bg-red-50 text-red-500' },
+  needsInfo: { label: '통장 정보 확인 필요', style: 'bg-blue-50 text-blue-700' },
+  notApplicable: { label: '신청 대상 아님', style: 'bg-gray-100 text-gray-600' },
 };
 
 const TIER_DIFFICULTY: Record<StoredScoreData['result']['tier'], number> = { S: 0, A: 1, B: 2, C: 3 };
@@ -509,20 +508,30 @@ export function getCompetitionAnalysis(
     return buildAnalysis('fair', reasons);
   }
 
-  // 일반공급 자격 (무주택 + 청약통장)
-  const generalEligible = getGeneralSupplyLabel(input).eligible;
-  if (!generalEligible) {
-    reasons.push({ tone: 'minus', text: '무주택·청약통장 요건을 채우지 못해 일반공급 신청이 어려워요' });
-    if (matchedSpecial.length === 0) return buildAnalysis('notApplicable', reasons);
-  }
-
   // 2) 국민주택(공공분양): 가점이 아니라 납입 횟수·저축 총액 순차제
   if (announcement.supplyKind === '국민') {
+    // 공공분양은 일반·특별공급 모두 무주택 세대만 신청할 수 있다 (민영과 다른 점)
+    if (!input.isHomeless) {
+      reasons.push({
+        tone: 'minus',
+        text: '공공분양은 무주택 세대만 신청할 수 있어요 — 집이 있다고 입력하셨어요',
+      });
+      return buildAnalysis('notApplicable', reasons, '무주택자만 신청 가능');
+    }
+    // 납입 횟수를 비워 두면 순위를 판단할 수 없다 (자격이 없다는 뜻이 아님)
+    if (input.subscriptionPaymentCount < 1) {
+      reasons.push({
+        tone: 'info',
+        text: '무주택이라 청약통장이 있으면 일반공급을 신청할 수 있어요 — 납입 횟수를 입력하면 더 정확히 알려드려요',
+      });
+    }
     reasons.push({
       tone: 'info',
       text: '공공분양 일반공급은 가점이 아니라 전용 40㎡ 초과는 저축 총액, 40㎡ 이하는 납입 횟수가 많은 순으로 뽑아요',
     });
-    if (!generalEligible) return buildAnalysis('fair', [...reasons, ...specialReasons]);
+    if (input.subscriptionPaymentCount < 1) {
+      return buildAnalysis(matchedSpecial.length > 0 ? 'fair' : 'needsInfo', [...reasons, ...specialReasons]);
+    }
     // 미성년 회차 상한(제10조제4항·제5항)을 반영한 인정 납입 횟수·저축 총액 (최근 매달 냈다고 가정)
     const paid = estimateRecognizedPayments(
       input.subscriptionPaymentCount,
@@ -596,8 +605,23 @@ export function getCompetitionAnalysis(
   if (deposit?.tone === 'minus') reasons.unshift(deposit);
   else if (deposit) reasons.push(deposit);
 
-  if (!generalEligible) return buildAnalysis('fair', [...reasons, ...specialReasons]);
+  // 유주택자도 민영 일반공급은 신청할 수 있다. 다만 추첨제도 무주택자 우선 물량이 많아 '경쟁력 높음'은 주지 않는다
+  if (!input.isHomeless) {
+    reasons.unshift({
+      tone: 'info',
+      text: '집이 있어도 민영주택 일반공급은 신청할 수 있어요 — 다만 무주택자를 먼저 뽑는 물량이 많고, 규제지역에서 2주택 이상이면 1순위가 안 돼요',
+    });
+    d = Math.max(d, 2);
+  }
   if (matchedSpecial.length > 0 && d >= 3) d = 2;
+
+  if (!hasAccountInfo(input)) {
+    reasons.unshift({
+      tone: 'info',
+      text: '일반공급은 청약통장이 있어야 신청할 수 있어요 — 통장 정보를 입력하면 더 정확히 알려드려요',
+    });
+    return buildAnalysis(matchedSpecial.length > 0 ? 'fair' : 'needsInfo', [...reasons, ...specialReasons]);
+  }
 
   return buildAnalysis(levelFromDifficulty(d), [...reasons, ...specialReasons]);
 }

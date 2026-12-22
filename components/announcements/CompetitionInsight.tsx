@@ -3,7 +3,7 @@ import { getCompetitionAnalysis, getSpecialSupplyBadges } from '@/lib/announceme
 
 const REASON_ICON = {
   plus: { mark: '+', className: 'text-green-600' },
-  minus: { mark: '−', className: 'text-red-500' },
+  minus: { mark: '−', className: 'text-gray-500' },
   info: { mark: '·', className: 'text-gray-400' },
 } as const;
 
