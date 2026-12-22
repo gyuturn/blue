@@ -1,5 +1,7 @@
 'use client';
 
+import { hapticTick } from '@/lib/haptics';
+
 interface SwitchProps {
   label: string;
   checked: boolean;
@@ -13,7 +15,10 @@ export function Switch({ label, checked, onChange }: SwitchProps) {
       type="button"
       role="switch"
       aria-checked={checked}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        hapticTick();
+        onChange(!checked);
+      }}
       className="group -my-1.5 flex touch-manipulation items-center gap-2 py-1.5"
     >
       <span className="text-xs text-gray-500">{label}</span>

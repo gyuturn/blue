@@ -57,6 +57,7 @@ PM이 정리한 요구사항을 바탕으로 UI/UX 기획을 담당합니다.
 - `components/ui/SegmentedControl.tsx`: 2~4개 보기 전환 탭
 - `components/ui/Switch.tsx`: 켜기/끄기
 - `components/ui/Collapse.tsx`: 부드럽게 펼치고 접기
+- 터치·애니메이션·재질·타이포 기준: `apple-design` 스킬 (`.claude/skills/apple-design/SKILL.md`)
 - 누름 반응: 버튼·칩은 `pressable`, 카드는 `pressable-card` 클래스 (`docs/technical/issue-242-ios-touch-motion.md`)
 - `components/ui/Tooltip.tsx` / `components/Tooltip.tsx`: 청약 용어 설명
 - `components/StepIndicator.tsx`: 다단계 입력 폼의 진행 표시 (계산기 플로우)

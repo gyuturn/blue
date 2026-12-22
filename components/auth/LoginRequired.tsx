@@ -26,7 +26,7 @@ export default function LoginRequired() {
             />
           </svg>
         </div>
-        <h1 className="text-[22px] font-bold leading-snug text-gray-900">
+        <h1 className="text-[22px] font-bold leading-snug tracking-[-0.015em] text-gray-900">
           점수 계산은 로그인 후
           <br />
           이용할 수 있어요

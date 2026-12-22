@@ -16,6 +16,7 @@ import type { SessionUser } from '@/types/auth';
 import Tooltip from '@/components/Tooltip';
 import { TERM_MAP } from '@/lib/terms';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { hapticTick } from '@/lib/haptics';
 import { getMapSearchUrl } from '@/lib/maps';
 import { KAKAO_JS_KEY } from '@/lib/kakaoMaps';
 import { ALL_REGION, INITIAL_REGION, REGION_OPTIONS, getRegionQuery } from '@/lib/regions';
@@ -666,7 +667,7 @@ function FavoriteButton({ isFavorite, onToggle, size = 'sm' }: { isFavorite: boo
   return (
     <button
       type="button"
-      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      onClick={(e) => { e.stopPropagation(); hapticTick(); onToggle(); }}
       className={`leading-none pressable [--press-scale:0.8] ${
         size === 'md' ? 'text-2xl px-1 -my-1' : 'text-lg'
       } ${isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-red-400'}`}
