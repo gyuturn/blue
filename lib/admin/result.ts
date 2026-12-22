@@ -6,7 +6,8 @@ export type SourceErrorCode =
   | 'rate_limited'
   | 'timeout'
   | 'upstream'
-  | 'bad_response';
+  | 'bad_response'
+  | 'db_error';
 
 export interface SourceError {
   code: SourceErrorCode;
@@ -52,4 +53,5 @@ export const SOURCE_ERROR_TEXT: Record<SourceErrorCode, string> = {
   timeout: '응답이 늦어요 (10초 초과)',
   upstream: '외부 서비스 응답에 문제가 있어요',
   bad_response: '응답 형식이 예상과 달라요',
+  db_error: '데이터를 읽지 못했어요. 잠시 뒤 다시 시도해요',
 };

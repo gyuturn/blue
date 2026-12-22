@@ -8,7 +8,7 @@ export default function AdminHeader({
   openIncidents,
   renderedAt,
 }: {
-  active: 'ops' | 'errors';
+  active: 'ops' | 'errors' | 'db';
   range?: Range;
   openIncidents: number;
   renderedAt: number;
@@ -24,7 +24,7 @@ export default function AdminHeader({
     <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <h1 className="text-[22px] font-bold text-gray-900">청약 메이트 운영</h1>
-        <nav aria-label="대시보드 탭" className="flex gap-2">
+        <nav aria-label="대시보드 탭" className="flex flex-wrap gap-2">
           <Link href="/admin" className={tab(active === 'ops')} aria-current={active === 'ops' ? 'page' : undefined}>
             운영 현황
           </Link>
@@ -35,6 +35,9 @@ export default function AdminHeader({
                 {openIncidents}
               </span>
             )}
+          </Link>
+          <Link href="/admin/db" className={tab(active === 'db')} aria-current={active === 'db' ? 'page' : undefined}>
+            회원·데이터
           </Link>
         </nav>
       </div>

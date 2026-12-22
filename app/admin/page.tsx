@@ -1,13 +1,13 @@
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
-import Link from 'next/link';
 import AdminHeader from '@/components/admin/AdminHeader';
+import IncidentBanner from '@/components/admin/IncidentBanner';
 import LimitedNotice from '@/components/admin/LimitedNotice';
 import { FunnelSection, InterestSection, ReplaySection, SourcesSection, TrafficSection } from '@/components/admin/OpsSections';
 import { SkeletonRow } from '@/components/admin/ui';
 import { getAdminAccess } from '@/lib/admin/session';
 import { getIncidents } from '@/lib/admin/github';
-import { currentTime, formatDuration } from '@/lib/admin/format';
+import { currentTime } from '@/lib/admin/format';
 import { parseRange } from '@/lib/admin/shape';
 
 export const dynamic = 'force-dynamic';
@@ -26,20 +26,7 @@ export default async function AdminOpsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <AdminHeader active="ops" range={access === 'admin' ? range : undefined} openIncidents={open.length} renderedAt={now} />
-      {open[0] && (
-        <Link
-          href="/admin/errors"
-          className="flex items-center justify-between gap-3 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm text-gray-900"
-        >
-          <span>
-            <b className="text-orange-800">● 장애 진행 중</b> · #{open[0].number} {formatDuration((now - Date.parse(open[0].createdAt)) / 60_000)}째 — 에러·장애
-            탭에서 보기
-          </span>
-          <span aria-hidden="true" className="font-bold text-orange-800">
-            →
-          </span>
-        </Link>
-      )}
+      <IncidentBanner incident={open[0]} now={now} />
       {access !== 'admin' ? (
         <LimitedNotice dbCode={dbCode} dbHint={dbHint} />
       ) : (
