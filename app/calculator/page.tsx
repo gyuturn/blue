@@ -14,6 +14,7 @@ import {
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
+import { getMissingField } from '@/lib/calculatorSteps';
 import { resultUrl } from '@/lib/scoreStorage';
 import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
@@ -50,6 +51,7 @@ const defaultInput: EligibilityInput = {
   birthDate: '',
   homelessYears: 0,
   dependentsCount: 0,
+  hasSubscriptionAccount: true,
   subscriptionStartDate: '',
   subscriptionPaymentCount: 0,
   subscriptionBalance: 0,
@@ -68,8 +70,12 @@ export default function CalculatorPage() {
   // 단계 전환 방향 — 이전으로 갈 때는 반대쪽에서 들어온다 (#242)
   const [goingBack, setGoingBack] = useState(false);
   const [input, setInput] = useState<EligibilityInput>(defaultInput);
+  // 필수 항목을 비운 채 '다음'을 누른 단계 — 채우면 안내가 바로 사라진다 (#248)
+  const [attemptedStep, setAttemptedStep] = useState<number | null>(null);
   // 입력값은 화면 상태에만 둔다 — 공용 기기에 개인 입력값을 남기지 않는다 (#185)
 
+  const missing = getMissingField(STEP_IDS[step - 1], input);
+  const showMissing = missing !== null && attemptedStep === step;
   const score = useMemo(() => calculateTotalScore(input), [input]);
 
   // 계산기 진입 1회 (#167) — StrictMode 이중 실행에도 한 번만
@@ -105,6 +111,14 @@ export default function CalculatorPage() {
   };
 
   const handleNext = () => {
+    if (missing) {
+      setAttemptedStep(step);
+      const field = document.getElementById(missing.fieldId);
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    setAttemptedStep(null);
     const stepId = STEP_IDS[step - 1];
     if (stepId) track('calculator_step_completed', { step: stepId });
     if (step < TOTAL_STEPS) {
@@ -185,6 +199,7 @@ export default function CalculatorPage() {
           )}
           {step === 4 && (
             <AccountStep
+              hasAccount={input.hasSubscriptionAccount !== false}
               subscriptionStartDate={input.subscriptionStartDate}
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
@@ -223,9 +238,15 @@ export default function CalculatorPage() {
               '이 질문은 점수와 상관없어요 · 특별공급 확인용'
             )}
           </p>
+          <p role="alert" className={showMissing ? 'text-center text-sm font-semibold text-amber-800 mb-2' : 'sr-only'}>
+            {showMissing ? missing.message : ''}
+          </p>
           <button
             onClick={handleNext}
-            className="w-full py-4 rounded-2xl pressable bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold"
+            aria-disabled={missing !== null}
+            className={`w-full py-4 rounded-2xl pressable text-base font-semibold ${
+              missing ? 'bg-gray-200 text-gray-600' : 'bg-blue-600 hover:bg-blue-700 text-white'
+            }`}
           >
             {step === TOTAL_STEPS ? '내 점수 보기' : '다음'}
           </button>
@@ -572,6 +593,7 @@ function formatWithComma(value: number): string {
 }
 
 function AccountStep({
+  hasAccount,
   subscriptionStartDate,
   subscriptionPaymentCount,
   subscriptionBalance,
@@ -583,6 +605,7 @@ function AccountStep({
   spouseSubscriptionStartDate,
   onChange,
 }: {
+  hasAccount: boolean;
   subscriptionStartDate: string;
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
@@ -618,6 +641,19 @@ function AccountStep({
     onChange('subscriptionStartDate', startDateFromMonths(total));
   };
 
+  // 통장이 없다고 답하면 앞서 적은 통장 정보를 비워 판정에 섞이지 않게 한다
+  const handleNoAccount = () => {
+    onChange('hasSubscriptionAccount', false);
+    onChange('subscriptionStartDate', '');
+    onChange('subscriptionPaymentCount', 0);
+    onChange('subscriptionBalance', 0);
+    onChange('monthlyPayment', undefined);
+    onChange('spouseSubscriptionStartDate', undefined);
+    setPeriodYears('');
+    setPeriodMonths('');
+    setDisplayBalance('');
+  };
+
   const handleStartDateChange = (value: string) => {
     onChange('subscriptionStartDate', value);
     const months = getSubscriptionMonths(value);
@@ -628,9 +664,23 @@ function AccountStep({
   return (
     <div>
       <Question
-        title="청약통장은 언제 만들었나요?"
-        description="은행·토스 앱의 '주택청약종합저축'에서 가입기간이나 가입일을 확인할 수 있어요. 잘 모르겠다면 비워 두고 넘어가도 돼요."
+        title="청약통장이 있나요?"
+        description="은행·토스 앱의 '주택청약종합저축'에서 가입기간, 낸 횟수, 모인 돈을 확인할 수 있어요."
       />
+      <div className="grid grid-cols-2 gap-3 mb-8">
+        <ChoiceCard selected={hasAccount} onClick={() => onChange('hasSubscriptionAccount', true)} title="있어요" />
+        <ChoiceCard selected={!hasAccount} onClick={handleNoAccount} title="없어요" />
+      </div>
+
+      {!hasAccount && (
+        <Note tone="warn">
+          청약통장이 없으면 통장 점수는 0점이고, 대부분의 청약을 신청할 수 없어요. 은행에서 만들면 그날부터 가입기간이
+          쌓여요.
+        </Note>
+      )}
+
+      {hasAccount && (
+      <>
 
       <FieldLabel htmlFor="subscriptionPeriodYears">가입기간 (앱에 보이는 그대로)</FieldLabel>
       <div className="flex gap-2">
@@ -678,7 +728,7 @@ function AccountStep({
       <Note>
         {elapsedMonths !== null
           ? `가입 ${formatMonthsAsPeriod(elapsedMonths)}`
-          : '가입기간을 비워 두면 가장 낮은 점수로 계산해요'} →{' '}
+          : '가입기간을 입력하면 점수를 계산해 드려요'} →{' '}
         <strong>{subscriptionScore}점</strong>
         <span className="text-blue-600"> / 17점</span>
         {spouseBonus > 0 && <span className="text-blue-600"> (배우자 통장 +{spouseBonus}점 포함)</span>}
@@ -787,6 +837,8 @@ function AccountStep({
           </p>
         </div>
       </div>
+      </>
+      )}
 
       <WhyAsk>
         <p>청약통장을 오래 가지고 있을수록 점수가 올라가요. 낸 횟수가 아니라 처음 가입한 날부터의 기간으로 계산하고, 15년 이상이면 최대 17점이에요.</p>
@@ -807,7 +859,13 @@ function RegionStep({ region, onChange }: { region: string; onChange: OnChange }
         title="지금 어디에 살고 있나요?"
         description="지역마다 청약할 수 있는 곳과 필요한 예치금이 달라요."
       />
-      <div className="grid grid-cols-2 gap-2">
+      <div
+        id="region-options"
+        role="group"
+        aria-label="사는 곳"
+        tabIndex={-1}
+        className="grid grid-cols-2 gap-2 focus:outline-none"
+      >
         {REGIONS.map((r) => (
           <button
             key={r}

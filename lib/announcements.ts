@@ -491,6 +491,14 @@ export function getCompetitionAnalysis(
     text: `${b.name} 특별공급 ${b.count.toLocaleString()}세대 — 내 조건에 해당해요 (소득·자산 기준 충족 시 신청 가능, 가점과 별개로 뽑아요)`,
   }));
 
+  // 통장이 없다고 답한 경우: 무주택 요건은 통과할 수 있는 공고에서만 '통장 필요'로 안내한다
+  // (공공분양·신혼희망타운 유주택자는 통장을 만들어도 신청할 수 없으므로 아래에서 주택 사유를 보여준다)
+  const homelessOnly = announcement.supplyKind === '국민' || isNewlyWedTown(announcement);
+  if (input.hasSubscriptionAccount === false && (input.isHomeless || !homelessOnly)) {
+    reasons.push({ tone: 'minus', text: '청약통장이 있어야 신청할 수 있어요 — 통장을 만들면 가입기간이 쌓이기 시작해요' });
+    return buildAnalysis('notApplicable', reasons, '청약통장 필요');
+  }
+
   // 1) 신혼희망타운: 신혼부부·예비신혼·한부모만, 청약 가점 미사용
   if (isNewlyWedTown(announcement)) {
     reasons.push({ tone: 'info', text: '신혼희망타운은 신혼부부·예비신혼부부·한부모 가정만 신청할 수 있어요' });
@@ -530,7 +538,7 @@ export function getCompetitionAnalysis(
       text: '공공분양 일반공급은 가점이 아니라 전용 40㎡ 초과는 저축 총액, 40㎡ 이하는 납입 횟수가 많은 순으로 뽑아요',
     });
     if (input.subscriptionPaymentCount < 1) {
-      return buildAnalysis(matchedSpecial.length > 0 ? 'fair' : 'needsInfo', [...reasons, ...specialReasons]);
+      return buildAnalysis(matchedSpecial.length > 0 ? 'fair' : 'needsInfo', [...specialReasons, ...reasons]);
     }
     // 미성년 회차 상한(제10조제4항·제5항)을 반영한 인정 납입 횟수·저축 총액 (최근 매달 냈다고 가정)
     const paid = estimateRecognizedPayments(
@@ -570,7 +578,43 @@ export function getCompetitionAnalysis(
     return buildAnalysis(levelFromDifficulty(d), [...reasons, ...specialReasons]);
   }
 
-  // 3) 민영주택: 가점제 + 지역 규제·분양가상한제 반영
+  // 민영주택 1순위 예치금 (내 주소지·잔액 기준, 미입력이면 생략)
+  const deposit = getDepositSummary(input.region, input.subscriptionBalance);
+  const needsAccountInfo: CompetitionReason | null = hasAccountInfo(input)
+    ? null
+    : {
+        tone: 'info',
+        text: '일반공급은 청약통장이 있어야 신청할 수 있어요 — 통장 정보를 입력하면 더 정확히 알려드려요',
+      };
+
+  // 3-1) 유주택자: 1순위 가점제 대상에서 제외되고 추첨제로만 뽑힌다 (주택공급에 관한 규칙 제28조제6항)
+  // 쓸 수 없는 가점·등급은 보여주지 않고 난이도에도 반영하지 않는다
+  if (!input.isHomeless) {
+    reasons.push({
+      tone: 'info',
+      text:
+        announcement.supplyKind === '민영'
+          ? '집이 있어도 일반공급은 신청할 수 있어요 — 1순위는 가점제가 아니라 추첨제로만 뽑아요'
+          : '집이 있으면 민영주택만 신청할 수 있고, 공공분양이면 신청할 수 없어요 — 공고문에서 주택 종류를 확인하세요',
+    });
+    const reg = announcement.regulation;
+    const regulated = !!reg && (reg.speculationOverheated || reg.adjustedArea);
+    if (regulated) {
+      reasons.push({
+        tone: 'minus',
+        text: '규제지역 — 추첨제 물량이 적고 무주택자를 먼저 뽑아요. 2주택 이상이면 1순위가 안 돼요',
+      });
+    }
+    if (reg?.priceCap) {
+      reasons.push({ tone: 'minus', text: '분양가상한제 적용 — 시세보다 저렴해 신청자가 몰리는 편이에요' });
+    }
+    if (deposit?.tone === 'minus') reasons.unshift(deposit);
+    else if (deposit) reasons.push(deposit);
+    if (needsAccountInfo) return buildAnalysis('needsInfo', [needsAccountInfo, ...reasons]);
+    return buildAnalysis(regulated || reg?.priceCap ? 'hard' : 'fair', reasons);
+  }
+
+  // 3-2) 무주택자: 가점제 + 지역 규제·분양가상한제 반영
   let d = TIER_DIFFICULTY[result.tier];
   const tierText =
     result.tier === 'S' || result.tier === 'A'
@@ -580,7 +624,7 @@ export function getCompetitionAnalysis(
       : '가점제에서는 불리해요';
   reasons.push({
     tone: result.tier === 'C' ? 'minus' : result.tier === 'B' ? 'info' : 'plus',
-    text: `내 가점 ${result.totalScore}점(${result.tier}등급) — ${tierText}`,
+    text: `내 가점 ${result.totalScore}점(${result.tier}등급${hasAccountInfo(input) ? '' : ', 통장은 최저점으로 계산'}) — ${tierText}`,
   });
 
   const reg = announcement.regulation;
@@ -599,28 +643,17 @@ export function getCompetitionAnalysis(
     }
   }
 
-  // 민영주택 1순위 예치금 (내 주소지·잔액 기준, 미입력이면 생략)
-  // 부족하면 1순위 자체가 어려우므로 목록 카드(이유 2개)에서도 보이게 맨 앞에, 충족이면 규제 이유 뒤에 둔다
-  const deposit = getDepositSummary(input.region, input.subscriptionBalance);
+  // 예치금이 부족하면 1순위 자체가 어려우므로 목록 카드(이유 1개)에서도 보이게 맨 앞에, 충족이면 규제 이유 뒤에 둔다
   if (deposit?.tone === 'minus') reasons.unshift(deposit);
   else if (deposit) reasons.push(deposit);
 
-  // 유주택자도 민영 일반공급은 신청할 수 있다. 다만 추첨제도 무주택자 우선 물량이 많아 '경쟁력 높음'은 주지 않는다
-  if (!input.isHomeless) {
-    reasons.unshift({
-      tone: 'info',
-      text: '집이 있어도 민영주택 일반공급은 신청할 수 있어요 — 다만 무주택자를 먼저 뽑는 물량이 많고, 규제지역에서 2주택 이상이면 1순위가 안 돼요',
-    });
-    d = Math.max(d, 2);
-  }
   if (matchedSpecial.length > 0 && d >= 3) d = 2;
 
-  if (!hasAccountInfo(input)) {
-    reasons.unshift({
-      tone: 'info',
-      text: '일반공급은 청약통장이 있어야 신청할 수 있어요 — 통장 정보를 입력하면 더 정확히 알려드려요',
-    });
-    return buildAnalysis(matchedSpecial.length > 0 ? 'fair' : 'needsInfo', [...reasons, ...specialReasons]);
+  if (needsAccountInfo) {
+    // 특공에 해당하면 라벨('도전해볼 만함')의 근거인 특공 이유를 먼저 보여준다
+    return matchedSpecial.length > 0
+      ? buildAnalysis('fair', [...specialReasons, needsAccountInfo, ...reasons])
+      : buildAnalysis('needsInfo', [needsAccountInfo, ...reasons]);
   }
 
   return buildAnalysis(levelFromDifficulty(d), [...reasons, ...specialReasons]);

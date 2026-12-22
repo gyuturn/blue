@@ -203,9 +203,14 @@ export function calculateSpouseBonus(spouseStartDate: string | undefined, now: D
 
 /** 통장 점수 내역: 본인 + 배우자(기혼일 때만), 합계 17점 상한 */
 export function calculateSubscriptionBreakdown(
-  input: Pick<EligibilityInput, 'subscriptionStartDate' | 'birthDate' | 'isMarried' | 'spouseSubscriptionStartDate'>,
+  input: Pick<
+    EligibilityInput,
+    'hasSubscriptionAccount' | 'subscriptionStartDate' | 'birthDate' | 'isMarried' | 'spouseSubscriptionStartDate'
+  >,
   now: Date = new Date(),
 ): { own: number; spouse: number; total: number } {
+  // 본인 통장이 없으면 청약할 수 없으므로 배우자 가산점도 없다
+  if (input.hasSubscriptionAccount === false) return { own: 0, spouse: 0, total: 0 };
   const own = calculateSubscriptionScore(input.subscriptionStartDate, now, input.birthDate);
   const spouse = input.isMarried ? calculateSpouseBonus(input.spouseSubscriptionStartDate, now) : 0;
   return { own, spouse, total: Math.min(17, own + spouse) };
@@ -279,6 +284,11 @@ export function calcMarriageYears(marriageDate: string): number {
 export function calculateSpecialSupply(
   input: EligibilityInput,
 ): SpecialSupplyEligibility {
+  // 세 유형 모두 청약통장이 있어야 한다. 없다고 답한 경우만 제외하고, 모름(이전 저장값)은 그대로 판정한다
+  if (input.hasSubscriptionAccount === false) {
+    return { newlyWed: false, firstHome: false, multiChild: false };
+  }
+
   // 신혼부부: 무주택 + 기혼 + 혼인 7년 이내
   const newlyWed =
     input.isHomeless && input.isMarried && calcMarriageYears(input.marriageDate) <= 7;

@@ -9,6 +9,7 @@ export interface EligibilityInput {
   dependentsCount: number; // 부양가족 수 (배우자 포함)
 
   // 청약통장
+  hasSubscriptionAccount?: boolean; // 본인 통장 보유 여부 (#248 이전 저장값에는 없음 → 모름)
   subscriptionStartDate: string; // YYYY-MM 형식
   subscriptionPaymentCount: number; // 납입 횟수
   subscriptionBalance: number; // 예치 금액 (만원)
