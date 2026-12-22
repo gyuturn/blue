@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db, describeDbError } from '@/lib/db';
+import { REQUIRED_TERMS } from '@/lib/db/accounts';
 import { dbErrorCode, dbHealthHint } from '@/lib/dbHealth';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,13 @@ export async function GET() {
     return NextResponse.json({ ok: false, code: 'missing_url', hint: dbHealthHint('missing_url') }, { status: 503, headers: NO_STORE });
   }
   try {
-    await db.execute(sql`select 1 from subscription_scores limit 1`);
+    // 로그인·동의에 필요한 스키마와 약관 본문까지 확인한다 (#236)
+    await db.execute(sql`select external_user_id from users limit 1`);
+    const [row] = await db.execute<{ n: number }>(sql`select count(distinct type)::int as n from terms_documents`);
+    if (row.n < REQUIRED_TERMS.length) {
+      const code = 'missing_terms';
+      return NextResponse.json({ ok: false, code, hint: dbHealthHint(code) }, { status: 503, headers: NO_STORE });
+    }
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (err) {
     console.error('[db] GET /api/health/db failed:', describeDbError(err));

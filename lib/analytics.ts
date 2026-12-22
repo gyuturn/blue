@@ -116,7 +116,7 @@ export function trackPageview(url: string): void {
   safely(() => posthog.capture('$pageview', { $current_url: sanitizeUrl(url) }));
 }
 
-// 로그인 사용자 식별 — 카카오 회원번호를 SHA-256 해시로만 보낸다. 닉네임·프로필·이메일·person 속성은 보내지 않는다
+// 로그인 사용자 식별 — 회원 식별자(ULID)를 SHA-256 해시로만 보낸다. 닉네임·프로필·이메일·person 속성은 보내지 않는다
 export async function identifyUser(userId: string): Promise<void> {
   if (!userId) return;
   try {

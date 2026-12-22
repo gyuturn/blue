@@ -87,7 +87,7 @@
 | GET | `/api/announcements/market-price` | 공개 | 주변 실거래 시세 | `announcements.ts`(주소, odcloud) · `applyhomeDetail.ts`(청약홈) · `lawdCode.ts` · `rtms.ts` · `marketPrice.ts` | 21600s + SWR 86400s (미완 300s) |
 | GET | `/api/announcements/user-region` | 공개 | 좌표 → 시·도 (첫 화면 지역) | 라우트에서 카카오 `coord2regioncode` 직접 호출 (키만 `geocode.ts`) | 30일 (미스 300s, 오류 no-store) |
 | GET | `/api/auth/kakao` | 공개 | 카카오 인가 페이지로 리다이렉트 | `auth/kakao.ts` | — |
-| GET | `/api/auth/kakao/callback` | 공개 | 토큰 교환 → 세션 쿠키 설정 → `users` upsert·동의 확인 (미동의 시 `/agree`, DB 장애 시 쿠키로 판단) | `auth/kakao.ts` · `auth/session.ts` · `auth/terms.ts` | — |
+| GET | `/api/auth/kakao/callback` | 공개 | 토큰 교환 → `users` upsert·동의 확인 → ULID 세션 쿠키 설정 (미동의 시 `/agree`, DB 장애 시 로그인 실패) | `auth/kakao.ts` · `auth/session.ts` · `auth/terms.ts` | — |
 | POST | `/api/auth/agree` | 세션 + 카카오 재확인 | 동의 이력 DB 저장 + `blue_terms_agreed` 쿠키 1년 | `auth/terms.ts` · `db` | — |
 | GET | `/api/auth/me` | 세션 | 현재 사용자 | `auth/session.ts` | — |
 | POST | `/api/auth/logout` | 없음 (쿠키 삭제만) | 쿠키 삭제 | `auth/session.ts` | — |
@@ -117,18 +117,19 @@
 
 | 테이블 | 컬럼 | 제약 | 쓰는 곳 |
 |---|---|---|---|
-| `users` | kakao_id, role, created_at, last_login_at | PK kakao_id | 로그인 콜백, `/admin`, `/api/auth/withdraw` |
-| `user_terms_agreements` | kakao_id, terms_version, agreed_at | PK(kakao_id, terms_version), FK → users CASCADE | 로그인 콜백, `/api/auth/agree`, 약관 게이트 |
-| `subscription_scores` | id(uuid), user_id, total/housing/dependent/subscription_score, tier, special_supply(jsonb), input_snapshot(jsonb), created_at | PK id, FK user_id → users CASCADE | `/api/scores*`, `/`, `/api/auth/withdraw` |
-| `favorites` | id(uuid), user_id, house_manage_no, complex_name, region, created_at | UNIQUE(user_id, house_manage_no), FK user_id → users CASCADE | `/api/favorites*`, `/api/auth/withdraw` |
+| `users` | id(ULID), external_user_id(카카오 회원번호), role, created_at, last_login_at | PK id, UNIQUE(external_user_id) | 로그인 콜백, 본인 재확인, `/admin`, `/api/auth/withdraw` |
+| `terms_documents` | id(ULID), type, title, content(마크다운), effective_date, created_at | PK id, UNIQUE(type, effective_date) | `/terms`, `/privacy`, `/api/auth/agree` |
+| `user_terms_agreements` | id(ULID), user_id, terms_document_id, agreed_at | UNIQUE(user_id, terms_document_id), FK → users CASCADE | 로그인 콜백, `/api/auth/agree`, 약관 게이트 |
+| `subscription_scores` | id(ULID), user_id, total/housing/dependent/subscription_score, tier, special_supply(jsonb), input_snapshot(jsonb), created_at | PK id, FK user_id → users CASCADE | `/api/scores*`, `/`, `/api/auth/withdraw` |
+| `favorites` | id(ULID), user_id, house_manage_no, complex_name, region, created_at | UNIQUE(user_id, house_manage_no), FK user_id → users CASCADE | `/api/favorites*`, `/api/auth/withdraw` |
 
 | 쿠키 | 내용 | 수명 |
 |---|---|---|
-| `blue_session` | `base64url({ v, id, nickname, profileImage, exp })` `.` `base64url(HMAC-SHA256)` — `SESSION_SECRET`(없으면 `KAKAO_CLIENT_SECRET` 파생 키)로 서명 | 7일 (exp와 동일) |
+| `blue_session` | `base64url({ v, id(ULID), nickname, profileImage, exp })` `.` `base64url(HMAC-SHA256)` — `SESSION_SECRET`(없으면 `KAKAO_CLIENT_SECRET` 파생 키)로 서명 | 7일 (exp와 동일) |
 | `blue_access_token` | 카카오 access token | `expires_in` |
 | `blue_refresh_token` | 카카오 refresh token (`sameSite: strict`) | 로그인 시 7일, 갱신 시 `refresh_token_expires_in` (없으면 7일) |
 | `blue_token_expires_at` | 만료 epoch(초) | 7일 |
-| `blue_terms_agreed` | 동의 버전·시각을 사용자별로 서명한 값 (예전 값 `1`은 다음 로그인 전까지만 인정) | 1년 (토큰 갱신 실패 시에도 유지) |
+| `blue_terms_agreed` | 사용자별로 서명한 동의 표시. DB 조회를 줄이는 캐시 | 1년 (토큰 갱신 실패 시에도 유지) |
 
 | sessionStorage 키 | 내용 | 쓰는 곳 |
 |---|---|---|

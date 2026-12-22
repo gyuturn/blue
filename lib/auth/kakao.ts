@@ -1,4 +1,4 @@
-import type { KakaoUser, SessionUser, KakaoTokenResponse } from '@/types/auth';
+import type { KakaoProfile, KakaoUser, KakaoTokenResponse } from '@/types/auth';
 
 const KAKAO_TOKEN_URL = 'https://kauth.kakao.com/oauth/token';
 const KAKAO_USER_URL = 'https://kapi.kakao.com/v2/user/me';
@@ -31,7 +31,7 @@ export async function exchangeCodeForToken(code: string): Promise<KakaoTokenResp
   return res.json() as Promise<KakaoTokenResponse>;
 }
 
-export async function getKakaoUser(accessToken: string): Promise<SessionUser> {
+export async function getKakaoUser(accessToken: string): Promise<KakaoProfile> {
   const res = await fetch(KAKAO_USER_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -40,7 +40,7 @@ export async function getKakaoUser(accessToken: string): Promise<SessionUser> {
   const data: KakaoUser = await res.json();
 
   return {
-    id: String(data.id),
+    externalUserId: String(data.id),
     nickname: data.kakao_account?.profile?.nickname ?? '사용자',
     profileImage: data.kakao_account?.profile?.thumbnail_image_url ?? '',
   };

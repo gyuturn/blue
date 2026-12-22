@@ -21,7 +21,7 @@ export const getAdminAccess = cache(async (): Promise<AdminAccessResult> => {
   let lookup: RoleLookup;
   let dbCode: string | undefined;
   try {
-    const rows = await db.select({ role: users.role }).from(users).where(eq(users.kakaoId, user.id)).limit(1);
+    const rows = await db.select({ role: users.role }).from(users).where(eq(users.id, user.id)).limit(1);
     lookup = { ok: true, role: rows[0]?.role ?? null };
   } catch (err) {
     console.error('[admin] role lookup failed:', describeDbError(err));

@@ -57,7 +57,9 @@ UptimeRobot 대신 이 방식을 고른 이유: UptimeRobot 무료 플랜은 비
 | `CONNECT_TIMEOUT`, `ECONNREFUSED`, `ETIMEDOUT` | DB 접속 불가 | Supabase 프로젝트 일시정지 여부, Supabase 장애 공지 확인 |
 | `ENOTFOUND`, `ENETUNREACH`, `EHOSTUNREACH` | 직접 연결(IPv6) 주소 사용 | Supabase Connect → Transaction pooler(6543) URL로 교체 |
 | `28P01` | 비밀번호 불일치 | DB 비밀번호 재설정 후 `DATABASE_URL` 갱신 |
-| `42P01` | 테이블 없음 | `lib/db/migrations`의 SQL을 번호 순서대로 실행 (다시 실행해도 안전) |
+| `42703` | 컬럼 없음 (옛 스키마) | `docs/technical/issue-236-ulid-terms-documents.md`의 운영 DB 적용 |
+| `missing_terms` | 약관 본문 없음 | `lib/db/migrations`의 약관 INSERT 실행 |
+| `42P01` | 테이블 없음 | `lib/db/migrations`의 SQL을 번호 순서대로 실행 (빈 DB 기준) |
 | 그 외 | 알 수 없음 | Vercel 로그에서 `[db]` 줄 확인 |
 
 오류 코드와 안내 문구의 원본은 `lib/dbHealth.ts`.

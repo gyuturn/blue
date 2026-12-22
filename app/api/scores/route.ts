@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession, ownerRejectedResponse, verifySessionOwner } from '@/lib/auth/session';
 import { hasAgreedTerms, termsRequiredResponse } from '@/lib/auth/terms';
 import { db, describeDbError } from '@/lib/db';
-import { ensureUser } from '@/lib/db/accounts';
 import { subscriptionScores } from '@/lib/db/schema';
 
 const SCORE_FIELDS = ['totalScore', 'housingScore', 'dependentScore', 'subscriptionScore'] as const;
@@ -40,7 +39,6 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await ensureUser(db, session.id);
     const [row] = await db.insert(subscriptionScores).values({
       userId: session.id,
       totalScore: totalScore as number,

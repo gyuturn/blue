@@ -12,7 +12,7 @@ function consumeLoginEventCookie(): boolean {
   return found;
 }
 
-// 로그인 상태에서 Header가 렌더링한다. userId(카카오 회원번호)는 해시로만 PostHog에 전달된다
+// 로그인 상태에서 Header가 렌더링한다. userId(회원 식별자)는 해시로만 PostHog에 전달된다
 export default function AnalyticsIdentify({ userId }: { userId: string }) {
   const doneRef = useRef<string | null>(null);
   const pathname = usePathname();

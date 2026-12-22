@@ -10,7 +10,7 @@ import {
   verifySessionToken,
 } from '../lib/auth/sessionToken.ts';
 
-const USER = { id: '1234567890', nickname: '청약러', profileImage: 'http://k.kakaocdn.net/dn/abc/img.jpg' };
+const USER = { id: '01JFQ4T0ZK3V7M8N9P2R5S6T7V', nickname: '청약러', profileImage: 'http://k.kakaocdn.net/dn/abc/img.jpg' };
 const NOW = 1_800_000_000;
 
 const keyA = () => importSigningKey({ secret: 'secret-A-0123456789-0123456789-0123', source: 'SESSION_SECRET' });
@@ -49,7 +49,7 @@ test('서명 없는 예전 JSON 쿠키는 거부한다', async () => {
   assert.equal(await verifySessionToken(JSON.stringify(USER), key, NOW), null);
   assert.equal(await verifySessionToken(JSON.stringify({ id: '1', nickname: 'a', profileImage: '' }), key, NOW), null);
   // 페이로드만 있고 서명 조각이 없는 경우
-  assert.equal(await verifySessionToken(b64urlJson({ v: 1, ...USER, exp: NOW + 100 }), key, NOW), null);
+  assert.equal(await verifySessionToken(b64urlJson({ v: 2, ...USER, exp: NOW + 100 }), key, NOW), null);
 });
 
 test('다른 키로 서명한 쿠키는 거부한다', async () => {
@@ -93,11 +93,11 @@ test('서명은 맞아도 페이로드 구조가 틀리면 거부한다', async 
     const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)));
     return `${body}.${Buffer.from(sig).toString('base64url')}`;
   };
-  assert.deepEqual(await verifySessionToken(await sign({ v: 1, ...USER, exp: NOW + 10 }), key, NOW), USER);
-  assert.equal(await verifySessionToken(await sign({ v: 1, ...USER }), key, NOW), null); // exp 없음
-  assert.equal(await verifySessionToken(await sign({ v: 2, ...USER, exp: NOW + 10 }), key, NOW), null);
-  assert.equal(await verifySessionToken(await sign({ v: 1, ...USER, id: '', exp: NOW + 10 }), key, NOW), null);
-  assert.equal(await verifySessionToken(await sign({ v: 1, ...USER, id: 123, exp: NOW + 10 }), key, NOW), null);
+  assert.deepEqual(await verifySessionToken(await sign({ v: 2, ...USER, exp: NOW + 10 }), key, NOW), USER);
+  assert.equal(await verifySessionToken(await sign({ v: 2, ...USER }), key, NOW), null); // exp 없음
+  assert.equal(await verifySessionToken(await sign({ v: 1, ...USER, exp: NOW + 10 }), key, NOW), null);
+  assert.equal(await verifySessionToken(await sign({ v: 2, ...USER, id: '', exp: NOW + 10 }), key, NOW), null);
+  assert.equal(await verifySessionToken(await sign({ v: 2, ...USER, id: 123, exp: NOW + 10 }), key, NOW), null);
   assert.equal(await verifySessionToken(await sign([1, 2]), key, NOW), null);
   assert.equal(await verifySessionToken(await sign('str'), key, NOW), null);
 });
