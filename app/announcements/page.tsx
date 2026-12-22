@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
-import { BottomSheet } from '@/components/ui/BottomSheet';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Switch } from '@/components/ui/Switch';
 import type { Announcement, StoredScoreData } from '@/types';
 import { ANNOUNCEMENT_LOOKBACK_DAYS, getDday, getDdayBadgeStyle } from '@/lib/announcements';
 import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
@@ -24,6 +25,9 @@ import { parseUnitArea, type MarketEstimate } from '@/lib/marketPrice';
 import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
 
 const AnnouncementMap = dynamic(() => import('@/components/announcements/AnnouncementMap'), { ssr: false });
+// 시트의 애니메이션 라이브러리가 첫 화면을 늦추지 않게 따로 받는다 (#242)
+const loadBottomSheet = () => import('@/components/ui/BottomSheet').then((m) => m.BottomSheet);
+type BottomSheetComponent = Awaited<ReturnType<typeof loadBottomSheet>>;
 const MAP_ENABLED = !!KAKAO_JS_KEY;
 const LOCATION_DISMISSED_KEY = 'location_banner_dismissed';
 
@@ -91,6 +95,22 @@ export default function AnnouncementsPage() {
     setSelectedAnnouncement(announcement);
     track('announcement_detail_viewed');
   };
+
+  // next/dynamic은 처음 열 때 Suspense 때문에 약 0.3초 늦게 뜬다. 화면이 뜬 뒤 미리 받아 두고 바로 그린다.
+  // 받기에 실패했으면 공고를 누를 때 다시 시도한다.
+  const [BottomSheet, setBottomSheet] = useState<BottomSheetComponent | null>(null);
+  useEffect(() => {
+    if (BottomSheet) return;
+    let ignore = false;
+    loadBottomSheet()
+      .then((component) => {
+        if (!ignore) setBottomSheet(() => component);
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [BottomSheet, selectedAnnouncement]);
 
   const authReady = sessionUser !== undefined;
   // 비로그인은 공고 조회만 — 즐겨찾기 UI를 숨긴다 (#175)
@@ -263,6 +283,22 @@ export default function AnnouncementsPage() {
     ? baseAnnouncements.filter(a => favoriteIds.includes(a.id))
     : baseAnnouncements;
 
+  const tabOptions: { value: typeof activeTab; label: ReactNode }[] = [{ value: 'all', label: '전체 공고' }];
+  if (isLoggedIn) {
+    tabOptions.push({
+      value: 'favorites',
+      label: (
+        <>
+          <span className="text-red-500" aria-hidden>♥</span> 즐겨찾기
+          {favoriteIds.length > 0 && (
+            <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs text-red-600">{favoriteIds.length}</span>
+          )}
+        </>
+      ),
+    });
+  }
+  if (MAP_ENABLED) tabOptions.push({ value: 'map', label: <><span aria-hidden>🗺</span> 지도</> });
+
   if (!authChecked) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -338,7 +374,7 @@ export default function AnnouncementsPage() {
             {/* API 라우트로 이동해야 카카오 인증으로 넘어가므로 a를 쓴다 */}
             <a
               href="/api/auth/kakao?returnTo=%2Fannouncements"
-              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg pressable hover:bg-blue-700 whitespace-nowrap"
             >
               로그인
             </a>
@@ -354,7 +390,7 @@ export default function AnnouncementsPage() {
             </div>
             <button
               onClick={() => router.push('/calculator')}
-              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+              className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg pressable hover:bg-blue-700 whitespace-nowrap"
             >
               가점 입력
             </button>
@@ -382,29 +418,16 @@ export default function AnnouncementsPage() {
         )}
 
         {/* 전체 / 즐겨찾기 탭 */}
-        <div className="flex gap-2 mb-4">
-          <button
-            onClick={() => { regionTouchedRef.current = true; setActiveTab('all'); }}
-            className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all ${activeTab === 'all' ? 'bg-blue-600 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}
-          >
-            전체 공고
-          </button>
-          {isLoggedIn && (
-          <button
-            onClick={() => { regionTouchedRef.current = true; setActiveTab('favorites'); }}
-            className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1 ${activeTab === 'favorites' ? 'bg-red-500 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}
-          >
-            <span>♥</span> 즐겨찾기 {favoriteIds.length > 0 && <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'favorites' ? 'bg-white/20' : 'bg-red-100 text-red-500'}`}>{favoriteIds.length}</span>}
-          </button>
-          )}
-          {MAP_ENABLED && (
-            <button
-              onClick={() => { regionTouchedRef.current = true; setActiveTab('map'); }}
-              className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1 ${activeTab === 'map' ? 'bg-emerald-600 text-white' : 'bg-white text-gray-500 border border-gray-200'}`}
-            >
-              <span aria-hidden>🗺</span> 지도
-            </button>
-          )}
+        <div className="mb-4">
+          <SegmentedControl
+            label="공고 보기 방식"
+            value={activeTab}
+            onChange={(tab) => {
+              regionTouchedRef.current = true;
+              setActiveTab(tab);
+            }}
+            options={tabOptions}
+          />
         </div>
 
         {/* 위치 허용 안내 (#137) */}
@@ -417,7 +440,7 @@ export default function AnnouncementsPage() {
               </button>
               <button
                 onClick={() => locateUser(true)}
-                className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors"
+                className="text-xs font-semibold text-white bg-blue-600 px-3 py-1.5 rounded-lg pressable hover:bg-blue-700"
               >
                 위치 허용
               </button>
@@ -451,15 +474,7 @@ export default function AnnouncementsPage() {
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-500">마감 포함</span>
-              <button
-                onClick={() => setHideExpired(!hideExpired)}
-                className={`relative w-10 h-5 rounded-full transition-colors ${hideExpired ? 'bg-gray-300' : 'bg-blue-500'}`}
-              >
-                <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${hideExpired ? 'left-0.5' : 'left-5'}`} />
-              </button>
-            </div>
+            <Switch label="마감 포함" checked={!hideExpired} onChange={(checked) => setHideExpired(!checked)} />
           </div>
           <div className="flex overflow-x-auto gap-2 pb-1 scrollbar-hide">
             {REGION_OPTIONS.map((region) => (
@@ -469,7 +484,7 @@ export default function AnnouncementsPage() {
                   regionTouchedRef.current = true;
                   setSelectedRegion(region);
                 }}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold pressable ${
                   selectedRegion === region
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
@@ -610,7 +625,7 @@ export default function AnnouncementsPage() {
         <Disclaimer />
       </div>
 
-      {selectedAnnouncement && (
+      {selectedAnnouncement && BottomSheet && (
         <BottomSheet isOpen={!!selectedAnnouncement} onClose={() => setSelectedAnnouncement(null)}>
           <AnnouncementDetail
             key={selectedAnnouncement.id}
@@ -648,7 +663,7 @@ function FavoriteButton({ isFavorite, onToggle, size = 'sm' }: { isFavorite: boo
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      className={`leading-none transition-transform active:scale-90 ${
+      className={`leading-none pressable [--press-scale:0.8] ${
         size === 'md' ? 'text-2xl px-1 -my-1' : 'text-lg'
       } ${isFavorite ? 'text-red-500' : 'text-gray-400 hover:text-red-400'}`}
       aria-label={isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
@@ -679,7 +694,7 @@ function AnnouncementCard({
   return (
     <div
       onClick={handleCardClick}
-      className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden cursor-pointer hover:shadow-md hover:border-blue-100 transition-all"
+      className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden cursor-pointer pressable-card hover:shadow-md hover:border-blue-100"
     >
       <div className="p-4">
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -778,7 +793,7 @@ const COPY_ICON = (
 function AddressActions({ address, size = 'sm' }: { address: string; size?: 'sm' | 'md' }) {
   const naverMapUrl = getMapSearchUrl('naver', address);
   const kakaoMapUrl = getMapSearchUrl('kakao', address);
-  const base = `flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors ${
+  const base = `flex items-center justify-center gap-1.5 rounded-xl font-semibold pressable ${
     size === 'md' ? 'py-2.5 text-xs' : 'py-2 text-[11px]'
   }`;
 

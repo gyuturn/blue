@@ -338,13 +338,13 @@ export default function GuidePage() {
             <div className="flex flex-wrap justify-center gap-3">
               <Link
                 href="/calculator"
-                className="inline-block px-6 py-3 bg-white text-blue-700 font-semibold rounded-xl hover:bg-blue-50 transition-colors shadow-md"
+                className="inline-block px-6 py-3 bg-white text-blue-700 font-semibold rounded-xl pressable hover:bg-blue-50 shadow-md"
               >
                 가점 계산하기
               </Link>
               <Link
                 href="/announcements"
-                className="inline-block px-6 py-3 bg-blue-800 text-white font-semibold rounded-xl hover:bg-blue-900 transition-colors border border-blue-400"
+                className="inline-block px-6 py-3 bg-blue-800 text-white font-semibold rounded-xl pressable hover:bg-blue-900 border border-blue-400"
               >
                 공고 보러 가기
               </Link>

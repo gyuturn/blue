@@ -85,14 +85,14 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
                   setLoadState('loading');
                   setRetryKey((k) => k + 1);
                 }}
-                className="w-full py-3 border border-gray-200 text-gray-700 rounded-2xl font-semibold text-sm hover:bg-gray-50 transition-colors"
+                className="w-full py-3 border border-gray-200 text-gray-700 rounded-2xl font-semibold text-sm pressable hover:bg-gray-50"
               >
                 다시 시도
               </button>
             )}
             <button
               onClick={goToList}
-              className="w-full py-3 bg-blue-600 text-white rounded-2xl font-semibold text-sm hover:bg-blue-700 transition-colors"
+              className="w-full py-3 bg-blue-600 text-white rounded-2xl font-semibold text-sm pressable hover:bg-blue-700"
             >
               공고 목록으로 이동
             </button>
@@ -226,7 +226,7 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
               href={announcement.pdfUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full py-3.5 bg-blue-600 text-white rounded-2xl font-semibold text-sm hover:bg-blue-700 transition-colors"
+              className="flex items-center justify-center gap-2 w-full py-3.5 bg-blue-600 text-white rounded-2xl font-semibold text-sm pressable hover:bg-blue-700"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -243,7 +243,7 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
           )}
           <button
             onClick={goToList}
-            className="w-full py-3.5 border border-gray-200 text-gray-600 rounded-2xl font-semibold text-sm hover:bg-gray-50 transition-colors"
+            className="w-full py-3.5 border border-gray-200 text-gray-600 rounded-2xl font-semibold text-sm pressable hover:bg-gray-50"
           >
             목록으로 돌아가기
           </button>

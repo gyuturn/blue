@@ -13,7 +13,7 @@ export default function KakaoLoginButton() {
     <button
       onClick={handleLogin}
       title="카카오로 로그인하면 점수 계산과 즐겨찾기를 쓸 수 있어요"
-      className="whitespace-nowrap px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+      className="whitespace-nowrap px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 pressable hover:bg-gray-100"
     >
       로그인
     </button>

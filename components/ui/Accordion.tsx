@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Collapse } from '@/components/ui/Collapse';
 
 interface AccordionItem {
   term: string;
@@ -33,9 +34,9 @@ export function Accordion({ items }: AccordionProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
           </button>
-          {openIndex === i && (
+          <Collapse open={openIndex === i}>
             <p className="pb-3 text-sm text-gray-600 leading-relaxed">{item.definition}</p>
-          )}
+          </Collapse>
         </div>
       ))}
     </div>

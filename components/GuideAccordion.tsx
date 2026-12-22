@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Collapse } from '@/components/ui/Collapse';
 
 export interface FAQItem {
   q: string;
@@ -46,13 +47,13 @@ export default function GuideAccordion({ items }: { items: FAQItem[] }) {
               />
             </svg>
           </button>
-          {openIndex === i && (
+          <Collapse open={openIndex === i}>
             <div className="px-5 pb-4 pt-1">
               <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
                 {item.a}
               </p>
             </div>
-          )}
+          </Collapse>
         </div>
       ))}
     </div>

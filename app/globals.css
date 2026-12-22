@@ -43,28 +43,114 @@ body {
   letter-spacing: -0.01em;
 }
 
-@keyframes slide-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+/*
+ * 터치 반응·전환 (#242)
+ * 스프링 곡선은 감쇠 진동 식을 linear()로 옮긴 것. 미지원 브라우저는 cubic-bezier로 동작한다.
+ */
+:root {
+  --spring-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-snappy: cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 
-.animate-slide-up {
-  animation: slide-up 0.25s ease-out;
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-smooth: linear(0, 0.110, 0.310, 0.503, 0.657, 0.771, 0.850, 0.904, 0.939, 0.962, 0.976, 0.985, 0.991, 0.994, 0.997, 0.998, 1);
+    --spring-snappy: linear(0, 0.096, 0.298, 0.518, 0.708, 0.852, 0.948, 1.004, 1.030, 1.038, 1.036, 1.028, 1.020, 1.012, 1.006, 1.002, 1.000, 0.999, 0.999, 0.999, 1);
+  }
 }
 
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 누름 반응: 누를 땐 바로 줄고, 떼면 스프링으로 돌아온다. transition-* 유틸리티와 함께 쓰지 않는다. */
+@utility pressable {
+  touch-action: manipulation;
+  transition: scale 0.45s var(--spring-snappy), background-color 0.2s, border-color 0.2s, color 0.2s,
+    box-shadow 0.2s, opacity 0.2s, filter 0.2s;
+  &:active:not(:disabled) {
+    scale: var(--press-scale, 0.96);
+    transition-duration: 0.08s;
+    transition-timing-function: ease-out;
+    @media (prefers-reduced-motion: reduce) {
+      scale: none;
+      opacity: 0.7;
+    }
+  }
+}
+
+/* 큰 카드용. 안쪽 버튼·링크를 누를 때는 카드가 반응하지 않는다. */
+@utility pressable-card {
+  touch-action: manipulation;
+  transition: scale 0.45s var(--spring-snappy), border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+  &:active:not(:has(button:active, a:active)) {
+    scale: 0.98;
+    transition-duration: 0.1s;
+    transition-timing-function: ease-out;
+    @media (prefers-reduced-motion: reduce) {
+      scale: none;
+      opacity: 0.8;
+    }
+  }
+}
+
+/* 선택 표시·스위치 손잡이처럼 자리를 옮기는 요소 */
+@utility spring-move {
+  transition: transform 0.45s var(--spring-smooth), translate 0.45s var(--spring-smooth),
+    width 0.45s var(--spring-smooth);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+@utility spring-collapse {
+  transition: grid-template-rows 0.45s var(--spring-smooth), opacity 0.2s;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* <details>를 부드럽게 펼친다. ::details-content 미지원 브라우저에서는 즉시 펼쳐진다. */
+@supports selector(::details-content) and (interpolate-size: allow-keywords) {
+  .disclosure {
+    interpolate-size: allow-keywords;
+  }
+  .disclosure::details-content {
+    height: 0;
+    overflow: clip;
+    transition: height 0.45s var(--spring-smooth), content-visibility 0.45s allow-discrete;
+  }
+  .disclosure[open]::details-content {
+    height: auto;
+  }
+}
+
+/* 계산기 단계 전환: 진행 방향은 --slide-from으로 정한다 */
 @keyframes fade-slide-in {
-  from { opacity: 0; transform: translateX(12px); }
+  from { opacity: 0; transform: translateX(var(--slide-from, 20px)); }
   to { opacity: 1; transform: translateX(0); }
 }
 
 .animate-fade-slide-in {
-  animation: fade-slide-in 0.22s ease-out;
+  animation: fade-slide-in 0.45s var(--spring-smooth);
+}
+
+@keyframes pop-in {
+  from { opacity: 0; scale: 0.9; }
+  to { opacity: 1; scale: 1; }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.3s var(--spring-smooth);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-slide-in,
-  .animate-slide-up {
+  .animate-pop-in {
     animation: none;
+  }
+  .disclosure::details-content {
+    transition: none;
   }
 }
 

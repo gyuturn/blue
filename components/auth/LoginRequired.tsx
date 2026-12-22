@@ -41,7 +41,7 @@ export default function LoginRequired() {
         <a
           href="/api/auth/kakao"
           onClick={handleLoginClick}
-          className="mt-8 block w-full rounded-2xl bg-[#FEE500] py-4 text-base font-semibold text-gray-900 transition-all hover:brightness-95 active:scale-[0.99]"
+          className="mt-8 block w-full rounded-2xl bg-[#FEE500] py-4 text-base font-semibold text-gray-900 pressable hover:brightness-95"
         >
           카카오로 로그인
         </a>

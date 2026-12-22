@@ -133,7 +133,7 @@ export default function AgreePage() {
         <button
           onClick={handleAgree}
           disabled={!canProceed || loading}
-          className={`w-full py-4 rounded-xl font-bold text-base transition-all ${
+          className={`w-full py-4 rounded-xl pressable font-bold text-base ${
             canProceed
               ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed'

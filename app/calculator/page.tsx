@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import StepIndicator from '@/components/StepIndicator';
 import Disclaimer from '@/components/Disclaimer';
@@ -65,6 +65,8 @@ type OnChange = <K extends keyof EligibilityInput>(key: K, value: EligibilityInp
 export default function CalculatorPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
+  // 단계 전환 방향 — 이전으로 갈 때는 반대쪽에서 들어온다 (#242)
+  const [goingBack, setGoingBack] = useState(false);
   const [input, setInput] = useState<EligibilityInput>(defaultInput);
   // 입력값은 화면 상태에만 둔다 — 공용 기기에 개인 입력값을 남기지 않는다 (#185)
 
@@ -106,6 +108,7 @@ export default function CalculatorPage() {
     const stepId = STEP_IDS[step - 1];
     if (stepId) track('calculator_step_completed', { step: stepId });
     if (step < TOTAL_STEPS) {
+      setGoingBack(false);
       setStep((s) => s + 1);
       window.scrollTo({ top: 0 });
     } else {
@@ -115,6 +118,7 @@ export default function CalculatorPage() {
 
   const handleBack = () => {
     if (step > 1) {
+      setGoingBack(true);
       setStep((s) => s - 1);
       window.scrollTo({ top: 0 });
     } else {
@@ -138,7 +142,7 @@ export default function CalculatorPage() {
             <button
               onClick={handleBack}
               aria-label={step > 1 ? '이전 질문' : '홈으로'}
-              className="-ml-2 p-2 rounded-full text-gray-600 hover:bg-gray-100 transition-colors"
+              className="-ml-2 p-2 rounded-full pressable text-gray-600 hover:bg-gray-100"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -148,7 +152,11 @@ export default function CalculatorPage() {
           </div>
         </div>
 
-        <div key={step} className="animate-fade-slide-in pb-6">
+        <div
+          key={step}
+          className="animate-fade-slide-in pb-6"
+          style={{ '--slide-from': goingBack ? '-20px' : '20px' } as CSSProperties}
+        >
           {step === 1 && (
             <HomeStep
               isHomeless={input.isHomeless}
@@ -217,7 +225,7 @@ export default function CalculatorPage() {
           </p>
           <button
             onClick={handleNext}
-            className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-base font-semibold transition-all"
+            className="w-full py-4 rounded-2xl pressable bg-blue-600 hover:bg-blue-700 text-white text-base font-semibold"
           >
             {step === TOTAL_STEPS ? '내 점수 보기' : '다음'}
           </button>
@@ -244,7 +252,7 @@ function Question({ title, description }: { title: ReactNode; description?: Reac
 
 function WhyAsk({ children }: { children: ReactNode }) {
   return (
-    <details className="group mt-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600">
+    <details className="disclosure group mt-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600">
       <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-gray-700 [&::-webkit-details-marker]:hidden">
         왜 물어보나요?
         <svg
@@ -263,7 +271,7 @@ function WhyAsk({ children }: { children: ReactNode }) {
 
 function ResidentRegistrationHelp({ context }: { context: 'home' | 'family' }) {
   return (
-    <details className="group mt-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600">
+    <details className="disclosure group mt-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600">
       <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-gray-700 [&::-webkit-details-marker]:hidden">
         주민등록등본이 같다는 게 뭐예요?
         <svg
@@ -314,7 +322,7 @@ function ChoiceCard({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`w-full flex items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left transition-colors ${
+      className={`w-full flex items-center justify-between gap-3 rounded-2xl pressable px-5 py-4 text-left ${
         selected ? 'bg-blue-50 ring-2 ring-blue-600' : 'bg-gray-50 hover:bg-gray-100'
       }`}
     >
@@ -522,7 +530,7 @@ function FamilyStep({
           type="button"
           aria-label="한 명 줄이기"
           onClick={() => onChange('dependentsCount', Math.max(0, dependentsCount - 1))}
-          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold text-gray-700 hover:bg-gray-200 transition-colors"
+          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           −
         </button>
@@ -534,7 +542,7 @@ function FamilyStep({
           type="button"
           aria-label="한 명 늘리기"
           onClick={() => onChange('dependentsCount', Math.min(6, dependentsCount + 1))}
-          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold text-gray-700 hover:bg-gray-200 transition-colors"
+          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           +
         </button>
@@ -806,7 +814,7 @@ function RegionStep({ region, onChange }: { region: string; onChange: OnChange }
             type="button"
             onClick={() => onChange('region', r)}
             aria-pressed={region === r}
-            className={`rounded-2xl px-4 py-3.5 text-left text-[15px] font-medium transition-colors ${
+            className={`rounded-2xl px-4 py-3.5 pressable text-left text-[15px] font-medium ${
               region === r ? 'bg-blue-50 text-blue-700 ring-2 ring-blue-600' : 'bg-gray-50 text-gray-800 hover:bg-gray-100'
             }`}
           >
@@ -839,7 +847,7 @@ function ChildrenStep({
           type="button"
           aria-label="한 명 줄이기"
           onClick={() => onChange('childrenCount', Math.max(0, childrenCount - 1))}
-          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold text-gray-700 hover:bg-gray-200 transition-colors"
+          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           −
         </button>
@@ -851,7 +859,7 @@ function ChildrenStep({
           type="button"
           aria-label="한 명 늘리기"
           onClick={() => onChange('childrenCount', childrenCount + 1)}
-          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold text-gray-700 hover:bg-gray-200 transition-colors"
+          className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           +
         </button>
