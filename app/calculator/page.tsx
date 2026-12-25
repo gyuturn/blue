@@ -105,12 +105,15 @@ export default function CalculatorPage() {
         const next = new Set(prev).add(explicit);
         // 자녀가 없으면 최근 출산은 묻지 않으므로 앞서 고른 답도 지운다
         if (key === 'childrenCount' && value === 0) next.delete('hasRecentChild');
+        // 결혼 답이 바뀌면 배우자 때문에 가족 수가 달라지므로 다시 묻는다
+        if (key === 'isMarried' && value !== input.isMarried) next.delete('dependentsCount');
         return next;
       });
     }
     setInput((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'childrenCount' && value === 0) next.hasRecentChild = false;
+      if (key === 'isMarried' && value !== prev.isMarried) next.dependentsCount = 0;
       if (key === 'birthDate' || key === 'isMarried' || key === 'marriageDate') {
         next.homelessYears = calcHomelessYearsFromPolicy(
           next.birthDate,
@@ -446,7 +449,7 @@ function HomeStep({
         title="지금 내 집이 있나요?"
         description="나, 배우자, 그리고 나와 주민등록등본이 같은 가족 중 한 명이라도 집이 있으면 '있어요'를 골라 주세요."
       />
-      <div {...choiceGroup('home-options', '집이 있는지')} className="space-y-3 focus:outline-none">
+      <div {...choiceGroup('home-options', '집이 있는지')} className="space-y-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <ChoiceCard
           selected={answered && isHomeless}
           onClick={() => onChange('isHomeless', true)}
@@ -529,7 +532,7 @@ function MarriageStep({
         title="결혼했나요?"
         description="혼인신고를 했는지 기준으로 골라 주세요."
       />
-      <div {...choiceGroup('marriage-options', '결혼했는지')} className="space-y-3 focus:outline-none">
+      <div {...choiceGroup('marriage-options', '결혼했는지')} className="space-y-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <ChoiceCard selected={isMarried} onClick={() => onChange('isMarried', true)} title="네, 했어요" />
         <ChoiceCard
           selected={answered && !isMarried}
@@ -587,7 +590,7 @@ function FamilyStep({
 
       <div
         {...choiceGroup('family-count', '가족 수')}
-        className="flex items-center justify-center gap-8 py-4 focus:outline-none"
+        className="flex items-center justify-center gap-8 py-4 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         <button
           type="button"
@@ -683,7 +686,10 @@ function AccountStep({
   );
   const elapsedMonths = getSubscriptionMonths(subscriptionStartDate);
 
-  const handlePeriodChange = (yearsRaw: string, monthsRaw: string) => {
+  const handlePeriodChange = (yearsInput: string, monthsInput: string) => {
+    // 음수는 0개월로 바뀌어 통과되므로 입력 단계에서 부호를 뗀다
+    const yearsRaw = yearsInput.replace('-', '');
+    const monthsRaw = monthsInput.replace('-', '');
     setPeriodYears(yearsRaw);
     setPeriodMonths(monthsRaw);
     if (yearsRaw === '' && monthsRaw === '') {
@@ -722,7 +728,7 @@ function AccountStep({
       />
       <div
         {...choiceGroup('account-options', '청약통장이 있는지')}
-        className="grid grid-cols-2 gap-3 mb-8 focus:outline-none"
+        className="grid grid-cols-2 gap-3 mb-8 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         <ChoiceCard selected={hasAccount === true} onClick={() => onChange('hasSubscriptionAccount', true)} title="있어요" />
         <ChoiceCard selected={hasAccount === false} onClick={handleNoAccount} title="없어요" />
@@ -964,7 +970,7 @@ function ChildrenStep({
 
       <div
         {...choiceGroup('children-count', '자녀 수')}
-        className="flex items-center justify-center gap-8 py-4 focus:outline-none"
+        className="flex items-center justify-center gap-8 py-4 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         <button
           type="button"
@@ -1007,7 +1013,7 @@ function ChildrenStep({
         <p className="text-sm font-semibold text-gray-700 mb-2">최근 2년 안에 아이를 낳았나요?</p>
         <div
           {...choiceGroup('recent-child-options', '최근 2년 안에 아이를 낳았는지')}
-          className="grid grid-cols-2 gap-3 focus:outline-none"
+          className="grid grid-cols-2 gap-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           <ChoiceCard selected={recentAnswered && hasRecentChild} onClick={() => onChange('hasRecentChild', true)} title="네" />
           <ChoiceCard selected={recentAnswered && !hasRecentChild} onClick={() => onChange('hasRecentChild', false)} title="아니요" />
