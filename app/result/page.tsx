@@ -1,5 +1,6 @@
 'use client';
 
+import { getFirstIncompleteStep } from '@/lib/calculatorSteps';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense } from 'react';
@@ -41,10 +42,11 @@ function ResultContent() {
     if (!dataParam) return null;
     try {
       const parsed: EligibilityInput = refreshInput(JSON.parse(dataParam));
+      // 필수 정보가 빠졌거나 어긋난 결과는 안내만 하고 저장하지 않는다 (#250)
+      const complete = isEligibilityInput(parsed) && getFirstIncompleteStep(parsed) === null;
       return {
         input: parsed,
-        // 필드가 빠진 예전 링크는 보여주기만 하고 저장하지 않는다
-        storable: isEligibilityInput(parsed),
+        complete,
         scoreResult: calculateTotalScore(parsed),
         specialSupply: calculateSpecialSupply(parsed),
       };
@@ -58,6 +60,8 @@ function ResultContent() {
       router.push('/calculator');
       return;
     }
+    // 공고 화면이 계정에 저장된 점수보다 이 값을 먼저 쓰므로, 불완전한 결과로 덮어쓰지 않는다
+    if (!data.complete) return;
     const scoreData: StoredScoreData = {
       input: data.input,
       result: data.scoreResult,
@@ -80,10 +84,10 @@ function ResultContent() {
   }, [data, searchParams]);
 
   // 화면에 들어온 뒤 로그인이 만료됐으면 저장하지 못했다고 알려 다시 로그인하게 한다
-  const sessionExpired = sessionUser === null && !!data && !fromSaved && data.storable;
+  const sessionExpired = sessionUser === null && !!data && !fromSaved && data.complete;
 
   useEffect(() => {
-    if (!data || fromSaved || !data.storable || sessionUser === undefined || sessionUser === null) return;
+    if (!data || fromSaved || !data.complete || sessionUser === undefined || sessionUser === null) return;
     let cancelled = false;
     saveScoreToAccount(scorePostBody(data.input)).then((outcome) => {
       if (cancelled) return;
@@ -193,7 +197,7 @@ function ResultView({
   onRecalculate,
   onAnnouncements,
 }: {
-  data: { input: EligibilityInput; scoreResult: ScoreResult; specialSupply: SpecialSupplyEligibility };
+  data: { complete: boolean; input: EligibilityInput; scoreResult: ScoreResult; specialSupply: SpecialSupplyEligibility };
   showAccountSaved: boolean;
   saveError: 'expired' | 'failed' | null;
   retrying: boolean;
@@ -308,6 +312,14 @@ function ResultView({
           <p className="mt-3 text-[15px] leading-relaxed text-gray-600">{scoreResult.positioning}</p>
         </section>
 
+        {!data.complete && (
+          <div className="mb-6 rounded-2xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-800">
+            빠졌거나 확인이 필요한 정보가 있어서 점수가 정확하지 않을 수 있어요.{' '}
+            <button onClick={onRecalculate} className="font-semibold underline">
+              다시 계산하기
+            </button>
+          </div>
+        )}
         {showAccountSaved && (
           <div className="mb-6 flex items-center gap-2 rounded-2xl bg-gray-50 px-4 py-3">
             <svg className="w-4 h-4 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

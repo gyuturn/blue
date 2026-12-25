@@ -14,7 +14,7 @@ import {
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
-import { getMissingField } from '@/lib/calculatorSteps';
+import { EXPLICIT_FIELDS, getFirstIncompleteStep, getMissingField, type ExplicitField } from '@/lib/calculatorSteps';
 import { resultUrl } from '@/lib/scoreStorage';
 import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
@@ -70,11 +70,13 @@ export default function CalculatorPage() {
   // 단계 전환 방향 — 이전으로 갈 때는 반대쪽에서 들어온다 (#242)
   const [goingBack, setGoingBack] = useState(false);
   const [input, setInput] = useState<EligibilityInput>(defaultInput);
+  // 기본값이 있는 항목은 사용자가 직접 골라야 답한 것으로 본다 (#250)
+  const [answered, setAnswered] = useState<ReadonlySet<ExplicitField>>(new Set());
   // 필수 항목을 비운 채 '다음'을 누른 단계 — 채우면 안내가 바로 사라진다 (#248)
   const [attemptedStep, setAttemptedStep] = useState<number | null>(null);
   // 입력값은 화면 상태에만 둔다 — 공용 기기에 개인 입력값을 남기지 않는다 (#185)
 
-  const missing = getMissingField(STEP_IDS[step - 1], input);
+  const missing = getMissingField(STEP_IDS[step - 1], input, answered);
   const showMissing = missing !== null && attemptedStep === step;
   const score = useMemo(() => calculateTotalScore(input), [input]);
 
@@ -97,8 +99,21 @@ export default function CalculatorPage() {
   }, [step]);
 
   const updateInput: OnChange = (key, value) => {
+    const explicit = EXPLICIT_FIELDS.find((f) => f === key);
+    if (explicit) {
+      setAnswered((prev) => {
+        const next = new Set(prev).add(explicit);
+        // 자녀가 없으면 최근 출산은 묻지 않으므로 앞서 고른 답도 지운다
+        if (key === 'childrenCount' && value === 0) next.delete('hasRecentChild');
+        // 결혼 답이 바뀌면 배우자 때문에 가족 수가 달라지므로 다시 묻는다
+        if (key === 'isMarried' && value !== input.isMarried) next.delete('dependentsCount');
+        return next;
+      });
+    }
     setInput((prev) => {
       const next = { ...prev, [key]: value };
+      if (key === 'childrenCount' && value === 0) next.hasRecentChild = false;
+      if (key === 'isMarried' && value !== prev.isMarried) next.dependentsCount = 0;
       if (key === 'birthDate' || key === 'isMarried' || key === 'marriageDate') {
         next.homelessYears = calcHomelessYearsFromPolicy(
           next.birthDate,
@@ -118,12 +133,21 @@ export default function CalculatorPage() {
       field?.scrollIntoView({ block: 'center' });
       return;
     }
+    // 앞 단계 답이 바뀌어 뒤늦게 어긋난 값이 있으면 그 단계로 돌려보낸다
+    const incompleteStep = step === TOTAL_STEPS ? getFirstIncompleteStep(input, answered) : null;
+    if (incompleteStep !== null) {
+      setAttemptedStep(incompleteStep);
+      setGoingBack(true);
+      setStep(incompleteStep);
+      window.scrollTo({ top: 0 });
+      return;
+    }
     setAttemptedStep(null);
     const stepId = STEP_IDS[step - 1];
     if (stepId) track('calculator_step_completed', { step: stepId });
     if (step < TOTAL_STEPS) {
       setGoingBack(false);
-      setStep((s) => s + 1);
+      setStep(step + 1); // 빠르게 두 번 눌러도 한 단계만 넘어간다
       window.scrollTo({ top: 0 });
     } else {
       router.push(resultUrl(input));
@@ -173,6 +197,7 @@ export default function CalculatorPage() {
         >
           {step === 1 && (
             <HomeStep
+              answered={answered.has('isHomeless')}
               isHomeless={input.isHomeless}
               birthDate={input.birthDate}
               isMarried={input.isMarried}
@@ -184,6 +209,7 @@ export default function CalculatorPage() {
           )}
           {step === 2 && (
             <MarriageStep
+              answered={answered.has('isMarried')}
               isHomeless={input.isHomeless}
               isMarried={input.isMarried}
               marriageDate={input.marriageDate}
@@ -192,6 +218,8 @@ export default function CalculatorPage() {
           )}
           {step === 3 && (
             <FamilyStep
+              answered={answered.has('dependentsCount')}
+              isMarried={input.isMarried}
               dependentsCount={input.dependentsCount}
               dependentsScore={score.dependentsScore}
               onChange={updateInput}
@@ -199,7 +227,7 @@ export default function CalculatorPage() {
           )}
           {step === 4 && (
             <AccountStep
-              hasAccount={input.hasSubscriptionAccount !== false}
+              hasAccount={answered.has('hasSubscriptionAccount') ? input.hasSubscriptionAccount !== false : null}
               subscriptionStartDate={input.subscriptionStartDate}
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
@@ -215,6 +243,8 @@ export default function CalculatorPage() {
           {step === 5 && <RegionStep region={input.region} onChange={updateInput} />}
           {step === 6 && (
             <ChildrenStep
+              answered={answered.has('childrenCount')}
+              recentAnswered={answered.has('hasRecentChild')}
               childrenCount={input.childrenCount}
               hasRecentChild={input.hasRecentChild}
               onChange={updateInput}
@@ -326,6 +356,9 @@ function ResidentRegistrationHelp({ context }: { context: 'home' | 'family' }) {
   );
 }
 
+// 답을 고르지 않고 '다음'을 누르면 이 묶음으로 초점을 옮긴다
+const choiceGroup = (id: string, label: string) => ({ id, role: 'group', 'aria-label': label, tabIndex: -1 });
+
 function ChoiceCard({
   selected,
   onClick,
@@ -389,6 +422,7 @@ function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: R
 }
 
 function HomeStep({
+  answered,
   isHomeless,
   birthDate,
   isMarried,
@@ -397,6 +431,7 @@ function HomeStep({
   homelessScore,
   onChange,
 }: {
+  answered: boolean;
   isHomeless: boolean;
   birthDate: string;
   isMarried: boolean;
@@ -414,22 +449,22 @@ function HomeStep({
         title="지금 내 집이 있나요?"
         description="나, 배우자, 그리고 나와 주민등록등본이 같은 가족 중 한 명이라도 집이 있으면 '있어요'를 골라 주세요."
       />
-      <div className="space-y-3">
+      <div {...choiceGroup('home-options', '집이 있는지')} className="space-y-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <ChoiceCard
-          selected={isHomeless}
+          selected={answered && isHomeless}
           onClick={() => onChange('isHomeless', true)}
           title="없어요"
           description="나도, 등본이 같은 가족도 집이 없어요"
         />
         <ChoiceCard
-          selected={!isHomeless}
+          selected={answered && !isHomeless}
           onClick={() => onChange('isHomeless', false)}
           title="있어요"
           description="나나 등본이 같은 가족 중 누군가 집이 있어요"
         />
       </div>
 
-      {isHomeless && (
+      {answered && (
         <div className="mt-8">
           <FieldLabel htmlFor="birthDate">태어난 해와 달을 알려주세요</FieldLabel>
           <input
@@ -447,7 +482,7 @@ function HomeStep({
               결혼했다면 다음 질문에서 알려주세요. 결혼한 날부터 셀 수 있어요.
             </Note>
           )}
-          {startDate && (
+          {isHomeless && startDate && (
             <Note>
               {startDate.getFullYear()}년 {startDate.getMonth() + 1}월부터 약{' '}
               <strong>{Math.floor(homelessYears)}년</strong> 동안 집 없이 지냈어요 →{' '}
@@ -458,7 +493,7 @@ function HomeStep({
         </div>
       )}
 
-      {!isHomeless && (
+      {answered && !isHomeless && (
         <Note tone="warn">
           집이 있으면 무주택 점수는 0점이에요. 나머지 항목은 계속 계산해 드릴게요.
         </Note>
@@ -477,11 +512,13 @@ function HomeStep({
 }
 
 function MarriageStep({
+  answered,
   isHomeless,
   isMarried,
   marriageDate,
   onChange,
 }: {
+  answered: boolean;
   isHomeless: boolean;
   isMarried: boolean;
   marriageDate: string;
@@ -495,10 +532,10 @@ function MarriageStep({
         title="결혼했나요?"
         description="혼인신고를 했는지 기준으로 골라 주세요."
       />
-      <div className="space-y-3">
+      <div {...choiceGroup('marriage-options', '결혼했는지')} className="space-y-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
         <ChoiceCard selected={isMarried} onClick={() => onChange('isMarried', true)} title="네, 했어요" />
         <ChoiceCard
-          selected={!isMarried}
+          selected={answered && !isMarried}
           onClick={() => {
             onChange('isMarried', false);
             onChange('marriageDate', '');
@@ -532,10 +569,14 @@ function MarriageStep({
 }
 
 function FamilyStep({
+  answered,
+  isMarried,
   dependentsCount,
   dependentsScore,
   onChange,
 }: {
+  answered: boolean;
+  isMarried: boolean;
   dependentsCount: number;
   dependentsScore: number;
   onChange: OnChange;
@@ -547,7 +588,10 @@ function FamilyStep({
         description="나는 빼고 세어 주세요. 배우자(등본이 달라도 돼요)와, 나와 주민등록등본이 같은 부모님·조부모님, 자녀가 해당돼요."
       />
 
-      <div className="flex items-center justify-center gap-8 py-4">
+      <div
+        {...choiceGroup('family-count', '가족 수')}
+        className="flex items-center justify-center gap-8 py-4 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
         <button
           type="button"
           aria-label="한 명 줄이기"
@@ -557,7 +601,7 @@ function FamilyStep({
           −
         </button>
         <p className="text-center">
-          <span className="text-6xl font-bold text-gray-900 tabular-nums" aria-live="polite">{dependentsCount}</span>
+          <span className="text-6xl font-bold text-gray-900 tabular-nums" aria-live="polite">{answered ? dependentsCount : '–'}</span>
           <span className="text-xl text-gray-500 ml-1">명{dependentsCount >= 6 ? ' 이상' : ''}</span>
         </p>
         <button
@@ -570,10 +614,21 @@ function FamilyStep({
         </button>
       </div>
 
-      <Note>
+      {isMarried ? (
+        <p className="text-center text-sm text-gray-500">배우자를 포함해 1명 이상이에요</p>
+      ) : (
+        <ChoiceCard
+          selected={answered && dependentsCount === 0}
+          onClick={() => onChange('dependentsCount', 0)}
+          title="없어요"
+          description="등본이 같은 가족이 없어요 (0명)"
+        />
+      )}
+
+      {answered && <Note>
         가족 {dependentsCount}명{dependentsCount >= 6 ? ' 이상' : ''} → <strong>{dependentsScore}점</strong>
         <span className="text-blue-600"> / 35점</span>
-      </Note>
+      </Note>}
 
       <ResidentRegistrationHelp context="family" />
 
@@ -606,7 +661,7 @@ function AccountStep({
   spouseSubscriptionStartDate,
   onChange,
 }: {
-  hasAccount: boolean;
+  hasAccount: boolean | null; // null: 아직 고르지 않음
   subscriptionStartDate: string;
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
@@ -631,7 +686,10 @@ function AccountStep({
   );
   const elapsedMonths = getSubscriptionMonths(subscriptionStartDate);
 
-  const handlePeriodChange = (yearsRaw: string, monthsRaw: string) => {
+  const handlePeriodChange = (yearsInput: string, monthsInput: string) => {
+    // 음수는 0개월로 바뀌어 통과되므로 입력 단계에서 부호를 뗀다
+    const yearsRaw = yearsInput.replace('-', '');
+    const monthsRaw = monthsInput.replace('-', '');
     setPeriodYears(yearsRaw);
     setPeriodMonths(monthsRaw);
     if (yearsRaw === '' && monthsRaw === '') {
@@ -668,12 +726,15 @@ function AccountStep({
         title="청약통장이 있나요?"
         description="은행·토스 앱의 '주택청약종합저축'에서 가입기간, 낸 횟수, 모인 돈을 확인할 수 있어요."
       />
-      <div className="grid grid-cols-2 gap-3 mb-8">
-        <ChoiceCard selected={hasAccount} onClick={() => onChange('hasSubscriptionAccount', true)} title="있어요" />
-        <ChoiceCard selected={!hasAccount} onClick={handleNoAccount} title="없어요" />
+      <div
+        {...choiceGroup('account-options', '청약통장이 있는지')}
+        className="grid grid-cols-2 gap-3 mb-8 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
+        <ChoiceCard selected={hasAccount === true} onClick={() => onChange('hasSubscriptionAccount', true)} title="있어요" />
+        <ChoiceCard selected={hasAccount === false} onClick={handleNoAccount} title="없어요" />
       </div>
 
-      {!hasAccount && (
+      {hasAccount === false && (
         <Note tone="warn">
           청약통장이 없으면 통장 점수는 0점이고, 대부분의 청약을 신청할 수 없어요. 은행에서 만들면 그날부터 가입기간이
           쌓여요.
@@ -886,42 +947,59 @@ function RegionStep({ region, onChange }: { region: string; onChange: OnChange }
 }
 
 function ChildrenStep({
+  answered,
+  recentAnswered,
   childrenCount,
   hasRecentChild,
   onChange,
 }: {
+  answered: boolean;
+  recentAnswered: boolean;
   childrenCount: number;
   hasRecentChild: boolean;
   onChange: OnChange;
 }) {
+  const setCount = (count: number) => onChange('childrenCount', count);
+
   return (
     <div>
       <Question
         title="자녀가 있나요?"
-        description="만 19세가 안 된 자녀 수를 알려주세요. 없으면 0명 그대로 두면 돼요."
+        description="만 19세가 안 된 자녀 수를 알려주세요. 없으면 '없어요'를 골라 주세요."
       />
 
-      <div className="flex items-center justify-center gap-8 py-4">
+      <div
+        {...choiceGroup('children-count', '자녀 수')}
+        className="flex items-center justify-center gap-8 py-4 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
         <button
           type="button"
           aria-label="한 명 줄이기"
-          onClick={() => onChange('childrenCount', Math.max(0, childrenCount - 1))}
+          onClick={() => setCount(Math.max(0, childrenCount - 1))}
           className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           −
         </button>
         <p className="text-center">
-          <span className="text-6xl font-bold text-gray-900 tabular-nums" aria-live="polite">{childrenCount}</span>
+          <span className="text-6xl font-bold text-gray-900 tabular-nums" aria-live="polite">{answered ? childrenCount : '–'}</span>
           <span className="text-xl text-gray-500 ml-1">명</span>
         </p>
         <button
           type="button"
           aria-label="한 명 늘리기"
-          onClick={() => onChange('childrenCount', childrenCount + 1)}
+          onClick={() => setCount(childrenCount + 1)}
           className="h-14 w-14 rounded-full bg-gray-100 text-2xl font-bold pressable text-gray-700 hover:bg-gray-200"
         >
           +
         </button>
+      </div>
+      <div className="mb-4">
+        <ChoiceCard
+          selected={answered && childrenCount === 0}
+          onClick={() => setCount(0)}
+          title="없어요"
+          description="만 19세가 안 된 자녀가 없어요 (0명)"
+        />
       </div>
       {childrenCount >= 3 ? (
         <Note>자녀가 3명 이상이라 다자녀 특별공급을 확인해 볼 수 있어요.</Note>
@@ -931,13 +1009,16 @@ function ChildrenStep({
         </p>
       )}
 
-      <div className="mt-8">
+      {childrenCount > 0 && <div className="mt-8">
         <p className="text-sm font-semibold text-gray-700 mb-2">최근 2년 안에 아이를 낳았나요?</p>
-        <div className="grid grid-cols-2 gap-3">
-          <ChoiceCard selected={hasRecentChild} onClick={() => onChange('hasRecentChild', true)} title="네" />
-          <ChoiceCard selected={!hasRecentChild} onClick={() => onChange('hasRecentChild', false)} title="아니요" />
+        <div
+          {...choiceGroup('recent-child-options', '최근 2년 안에 아이를 낳았는지')}
+          className="grid grid-cols-2 gap-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <ChoiceCard selected={recentAnswered && hasRecentChild} onClick={() => onChange('hasRecentChild', true)} title="네" />
+          <ChoiceCard selected={recentAnswered && !hasRecentChild} onClick={() => onChange('hasRecentChild', false)} title="아니요" />
         </div>
-      </div>
+      </div>}
 
       <WhyAsk>
         <p>
