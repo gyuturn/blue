@@ -12,7 +12,7 @@ export interface LegalDocument {
 export const DEFAULT_DOCUMENTS: Record<'terms' | 'privacy', LegalDocument> = {
   terms: {
     title: '이용약관',
-    effectiveDate: '2026-12-22',
+    effectiveDate: '2026-12-30',
     content: `## 제1조 (목적)
 
 본 약관은 청약 메이트(이하 "서비스")의 이용 조건 및 절차, 이용자와 서비스 제공자의 권리·의무에 관한 사항을 규정합니다.
@@ -60,19 +60,19 @@ export const DEFAULT_DOCUMENTS: Record<'terms' | 'privacy', LegalDocument> = {
 
 ## 제8조 (문의)
 
-서비스 이용 관련 문의는 아래 GitHub 이슈로 접수해 주세요.
+서비스 이용 관련 문의는 아래 이메일로 보내 주세요.
 
-[github.com/gyuturn/blue/issues](https://github.com/gyuturn/blue/issues)
+- 이메일: rbtjrrbals@gmail.com
 
-> GitHub 이슈는 누구나 볼 수 있는 공개 게시판이니 개인정보는 적지 말아 주세요. 이메일 문의처는 정해지는 대로 이 약관에 추가하고 알려 드립니다.
+> 오류 제보는 [github.com/gyuturn/blue/issues](https://github.com/gyuturn/blue/issues)로도 할 수 있습니다. 누구나 볼 수 있는 공개 게시판이니 개인정보는 적지 말아 주세요.
 
 ## 부칙
 
-본 약관은 2026년 12월 22일부터 시행합니다.`,
+본 약관은 2026년 12월 30일부터 시행합니다.`,
   },
   privacy: {
     title: '개인정보 처리방침',
-    effectiveDate: '2026-12-22',
+    effectiveDate: '2026-12-30',
     content: `## 1. 개요
 
 청약 메이트(이하 "서비스")는 이용자의 개인정보를 소중히 여기며, 「개인정보 보호법」 등 관련 법령을 준수합니다. 본 처리방침은 서비스가 수집하는 개인정보의 항목, 수집 목적, 보유 기간 및 이용자의 권리에 대해 안내합니다.
@@ -164,7 +164,7 @@ export const DEFAULT_DOCUMENTS: Record<'terms' | 'privacy', LegalDocument> = {
 
 ### Supabase (데이터베이스 저장)
 
-> 계정 정보, 약관 동의 기록, 가점 계산 이력, 즐겨찾기 저장 · 미국 소재 서버
+> 계정 정보, 약관 동의 기록, 가점 계산 이력, 즐겨찾기 저장 · 싱가포르 소재 서버
 
 ### Kakao (인증)
 
@@ -202,7 +202,7 @@ export const DEFAULT_DOCUMENTS: Record<'terms' | 'privacy', LegalDocument> = {
 
 연락처: sentry.io/privacy
 
-### Supabase, Inc. (미국)
+### Supabase, Inc. (싱가포르 리전)
 
 항목: 계정 정보(카카오 회원번호, 서비스 내부 회원 식별값, 로그인 시각), 약관 동의 기록, 가점 계산 이력, 즐겨찾기
 
@@ -244,14 +244,13 @@ export const DEFAULT_DOCUMENTS: Record<'terms' | 'privacy', LegalDocument> = {
 
 ## 10. 문의
 
-개인정보 관련 문의·열람·정정·삭제 요청은 아래 GitHub 이슈로 접수해 주세요.
+개인정보 관련 문의·열람·정정·삭제 요청은 아래로 보내 주세요.
 
-[github.com/gyuturn/blue/issues](https://github.com/gyuturn/blue/issues)
-
-> GitHub 이슈는 누구나 볼 수 있는 공개 게시판이니 이름·연락처 같은 개인정보는 적지 말아 주세요. 개인정보 보호책임자와 이메일 문의처는 정해지는 대로 이 처리방침에 추가하고 알려 드립니다.
+- 개인정보 보호책임자: 청약 메이트 운영자
+- 이메일: rbtjrrbals@gmail.com
 
 ## 11. 시행일
 
-본 처리방침은 2026년 12월 22일부터 시행합니다. 내용이 바뀌면 시행일과 함께 이 페이지에 알립니다.`,
+본 처리방침은 2026년 12월 30일부터 시행합니다. 내용이 바뀌면 시행일과 함께 이 페이지에 알립니다.`,
   },
 };

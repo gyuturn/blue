@@ -146,7 +146,7 @@
 | `KAKAO_REDIRECT_URI` | ✓ | OAuth | 로그인 불가 | ✓ | ✗ |
 | `SESSION_SECRET` | 권장 | 세션 쿠키 서명 (서버 전용) | `KAKAO_CLIENT_SECRET` 파생 키로 대체(경고 로그), 운영에서 둘 다 없으면 로그인 불가 | ✓ | ✓ |
 | `PUBLIC_DATA_API_KEY` | ✓ | odcloud (RTMS 폴백) | Mock 공고, 경쟁률 off | ✓ | ✓ |
-| `RTMS_API_KEY` | 선택 | 국토부 실거래가 | `PUBLIC_DATA_API_KEY` 사용 | ✗ | ✓ |
+| `RTMS_API_KEY` | 선택 | 국토부 실거래가 | `PUBLIC_DATA_API_KEY` 사용 | ✓ | ✓ |
 | `KAKAO_REST_API_KEY` | 선택 | 카카오 Local | `KAKAO_CLIENT_ID` 사용 | ✗ | ✓ |
 | `NEXT_PUBLIC_KAKAO_JS_KEY` | 선택 | 지도 SDK (빌드 시 주입) | 지도 탭 숨김 | ✗ | ✓ |
 | `NEXT_PUBLIC_SUPABASE_URL` | — | CI build env에만 전달, 코드 미사용 | — | — | ✗ |

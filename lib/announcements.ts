@@ -849,3 +849,42 @@ export async function loadAnnouncementById(id: string): Promise<{ announcement: 
   const computed = getSubscriptionStatus(found.subscriptionStartDate, found.subscriptionEndDate);
   return { announcement: { ...found, status: computed === '일정미정' ? undefined : computed }, isMock };
 }
+
+// 목록 기본 순서 (#252): 접수중(마감 가까운 순) → 접수예정(시작 가까운 순) → 일정 미정 → 마감(최근 마감 순)
+const STATUS_ORDER: Record<SubscriptionStatus, number> = { 접수중: 0, 접수예정: 1, 마감: 3 };
+const statusOrder = (a: Announcement) => (a.status ? STATUS_ORDER[a.status] : 2);
+
+export function sortAnnouncements(announcements: readonly Announcement[]): Announcement[] {
+  return [...announcements].sort((a, b) => {
+    const byStatus = statusOrder(a) - statusOrder(b);
+    if (byStatus !== 0) return byStatus;
+    switch (a.status) {
+      case '접수중':
+        return a.subscriptionEndDate.localeCompare(b.subscriptionEndDate);
+      case '접수예정':
+        return a.subscriptionStartDate.localeCompare(b.subscriptionStartDate);
+      case '마감':
+        return b.subscriptionEndDate.localeCompare(a.subscriptionEndDate);
+      default:
+        return 0;
+    }
+  });
+}
+
+// 단지명 검색 — 띄어쓰기와 영문 대소문자는 구분하지 않는다
+const searchKey = (text: string) => text.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+
+export function searchAnnouncements(announcements: Announcement[], query: string): Announcement[] {
+  const key = searchKey(query);
+  return key ? announcements.filter((a) => searchKey(a.complexName).includes(key)) : announcements;
+}
+
+// 가점이 낮아도 다른 방법이 있다는 카드 안내. 가점제로 뽑는 민영 공고에서, 통장이 있는 무주택 C등급에게만 보여준다
+// (공공분양·신혼희망타운은 가점제가 아니고, 유주택자·통장 없음은 경쟁 분석이 따로 안내한다)
+export function getLowScoreHint(announcement: Announcement, scoreData: StoredScoreData): string | null {
+  const { input, result } = scoreData;
+  if (result.tier !== 'C' || !input.isHomeless || input.hasSubscriptionAccount === false) return null;
+  if (announcement.supplyKind !== '민영' || isNewlyWedTown(announcement)) return null;
+  const hasSpecialSupply = getSpecialSupplyBadges(announcement).length > 0;
+  return hasSpecialSupply ? '추첨제·특별공급으로도 도전 가능' : '추첨제로도 도전 가능';
+}

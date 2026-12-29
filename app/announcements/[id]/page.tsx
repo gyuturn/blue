@@ -1,14 +1,11 @@
 'use client';
 
-import { canUseScore } from '@/lib/calculator';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Disclaimer from '@/components/Disclaimer';
 import type { Announcement, StoredScoreData } from '@/types';
 import { getDday, getDdayBadgeStyle } from '@/lib/announcements';
-import { CompetitionSummary, SpecialSupplyChips } from '@/components/announcements/CompetitionInsight';
-import { CompetitionHistory } from '@/components/announcements/CompetitionHistory';
-import { Tooltip } from '@/components/ui/Tooltip';
+import { AnnouncementDetailContent, StatusBadge } from '@/components/announcements/AnnouncementDetailContent';
 import { track } from '@/lib/analytics';
 
 type LoadState = 'loading' | 'ready' | 'notFound' | 'error';
@@ -105,15 +102,9 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
 
   const dday = getDday(announcement.subscriptionStartDate, announcement.subscriptionEndDate);
   const ddayBadge = getDdayBadgeStyle(dday);
-  const statusStyle =
-    announcement.status === '접수중'
-      ? 'bg-green-100 text-green-700'
-      : announcement.status === '접수예정'
-      ? 'bg-blue-100 text-blue-700'
-      : 'bg-gray-100 text-gray-500';
 
   return (
-    <main className="min-h-screen bg-gray-50">
+    <main className="min-h-screen bg-white">
       <div className="max-w-md mx-auto px-4 py-8">
         {/* 헤더 */}
         <div className="mb-6">
@@ -127,128 +118,28 @@ export default function AnnouncementDetailPage({ params }: { params: Promise<{ i
             공고 목록
           </button>
 
-          <div className="flex items-start justify-between gap-2 mb-1">
-            <h1 className="text-xl font-bold text-gray-900 leading-snug flex-1">
-              {announcement.complexName}
-            </h1>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {announcement.status && (
-                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${statusStyle}`}>
-                  {announcement.status}
-                </span>
-              )}
-              {dday && dday !== '마감' && (
-                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${ddayBadge.className}`}>
-                  {ddayBadge.label}
-                </span>
-              )}
-            </div>
+          <div className="mb-2 flex items-center gap-1.5">
+            <StatusBadge status={announcement.status} />
+            {dday && dday !== '마감' && (
+              <span className={`rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none ${ddayBadge.className}`}>
+                {ddayBadge.label}
+              </span>
+            )}
           </div>
-          <p className="text-sm text-gray-500">
-            {announcement.builder} · {announcement.region} · {announcement.houseType}
-          </p>
+          <h1 className="mb-1 break-keep text-xl font-bold leading-snug text-gray-900 [overflow-wrap:anywhere]">
+            {announcement.complexName}
+          </h1>
+          <p className="text-sm text-gray-500">{announcement.builder} · {announcement.region}</p>
         </div>
 
-        {/* 청약 일정 */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4">
-          <h2 className="text-sm font-bold text-gray-700 mb-4">청약 일정</h2>
-          <div className="space-y-3">
-            {announcement.announcementDate && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-500">모집공고일</span>
-                <span className="font-medium text-gray-800">{announcement.announcementDate}</span>
-              </div>
-            )}
-            {announcement.subscriptionStartDate && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-500">접수 시작</span>
-                <span className="font-medium text-gray-800">{announcement.subscriptionStartDate}</span>
-              </div>
-            )}
-            {announcement.subscriptionEndDate && (
-              <div className="flex items-center justify-between text-sm border-t border-gray-50 pt-3">
-                <span className="text-gray-500">접수 마감</span>
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-gray-800">{announcement.subscriptionEndDate}</span>
-                  {dday && dday !== '마감' && (
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${ddayBadge.className}`}>
-                      {ddayBadge.label}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <AnnouncementDetailContent key={announcement.id} announcement={announcement} scoreData={scoreData} />
 
-        {/* 공급 정보 */}
-        {announcement.totalHouseholds !== undefined && (
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4">
-            <div className="flex items-center gap-2 mb-3">
-              <h2 className="text-sm font-bold text-gray-700">공급 정보</h2>
-              <Tooltip content="전용면적: 실제 거주 공간의 면적(베란다 제외). 분양가: 청약 당첨 시 납부 금액. 상세 내용은 공고문을 확인하세요.">
-                <span className="text-blue-400 font-normal cursor-help text-xs" aria-label="도움말">전용면적·분양가 ⓘ</span>
-              </Tooltip>
-            </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-500">총 공급 세대수</span>
-              <span className="font-bold text-gray-900">{announcement.totalHouseholds.toLocaleString()}세대</span>
-            </div>
-          </div>
-        )}
-
-        {/* 내 청약 분석 */}
-        {scoreData && (
-          <div className="bg-blue-50 rounded-2xl border border-blue-100 p-5 mb-4">
-            <div className="flex items-center gap-2 mb-3">
-              <h2 className="text-sm font-bold text-blue-800">내 청약 분석</h2>
-              <Tooltip content="가점제: 무주택기간·부양가족·청약통장 점수로 당첨자 선정. 추첨제: 가점 없이 무작위 추첨으로 선정.">
-                <span className="text-blue-400 font-normal text-xs cursor-help" aria-label="도움말">가점제·추첨제 ⓘ</span>
-              </Tooltip>
-            </div>
-            <CompetitionSummary announcement={announcement} scoreData={scoreData} />
-            <div className="mt-3">
-              <SpecialSupplyChips announcement={announcement} scoreData={scoreData} />
-            </div>
-            {canUseScore(scoreData.input) && (
-              <p className="text-xs text-blue-600 mt-2">
-                내 가점 {scoreData.result.totalScore}점 / 84점 ({scoreData.result.tier}등급)
-              </p>
-            )}
-          </div>
-        )}
-
-        <CompetitionHistory announcement={announcement} scoreData={scoreData} />
-
-        {/* CTA 버튼 */}
-        <div className="space-y-3 mb-6">
-          {announcement.pdfUrl ? (
-            <a
-              href={announcement.pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full py-3.5 bg-blue-600 text-white rounded-2xl font-semibold text-sm pressable hover:bg-blue-700"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-              </svg>
-              원문 공고문 보기 (청약홈)
-            </a>
-          ) : (
-            <button
-              disabled
-              className="w-full py-3.5 bg-gray-100 text-gray-400 rounded-2xl font-semibold text-sm cursor-not-allowed"
-            >
-              공고문 없음
-            </button>
-          )}
-          <button
-            onClick={goToList}
-            className="w-full py-3.5 border border-gray-200 text-gray-600 rounded-2xl font-semibold text-sm pressable hover:bg-gray-50"
-          >
-            목록으로 돌아가기
-          </button>
-        </div>
+        <button
+          onClick={goToList}
+          className="mb-6 mt-3 w-full rounded-2xl border border-gray-200 py-3.5 text-sm font-semibold text-gray-600 pressable hover:bg-gray-50"
+        >
+          목록으로 돌아가기
+        </button>
 
         <Disclaimer />
       </div>

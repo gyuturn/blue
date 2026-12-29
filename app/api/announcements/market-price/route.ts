@@ -67,7 +67,7 @@ export async function GET(request: Request) {
       { headers: { 'Cache-Control': complete ? OK_CACHE : SHORT_CACHE } },
     );
   } catch (error) {
-    console.error('[market-price] error:', error);
+    console.error(`[market-price] ${houseManageNo} error:`, error);
     // 원인 파악용 (메시지에는 상태 코드·API 오류 코드만 담기고 키는 담기지 않는다)
     const reason = error instanceof Error ? error.message.slice(0, 120) : 'unknown';
     return NextResponse.json({ error: 'market price unavailable', reason }, { status: 502 });

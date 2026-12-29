@@ -1,4 +1,4 @@
-import type { EligibilityInput } from '@/types';
+import type { EligibilityInput, ScoreResult } from '@/types';
 import type { CalculatorStepId } from '@/lib/analytics';
 
 /** 필수 입력이 빠졌을 때 보여줄 안내와 초점을 옮길 입력칸 */
@@ -140,4 +140,36 @@ export function getFirstIncompleteStep(
 ): number | null {
   const index = STEP_ORDER.findIndex((step) => getMissingField(step, input, answered, now) !== null);
   return index === -1 ? null : index + 1;
+}
+
+/** 한국 시간 기준 이번 달 (YYYY-MM) — 월 선택기의 max로 쓴다 */
+export function kstMonth(now: Date = new Date()): string {
+  return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
+}
+
+/** 통장 점수를 보여줄 수 있는지 — 통장이 있다고 답하고 올바른 가입월을 넣은 뒤부터 (#252) */
+export function canShowSubscriptionScore(
+  input: EligibilityInput,
+  answered: ReadonlySet<ExplicitField>,
+  now: Date = new Date(),
+): boolean {
+  return (
+    answered.has('hasSubscriptionAccount') &&
+    input.hasSubscriptionAccount !== false &&
+    pastMonthIndex(input.subscriptionStartDate, now) !== null
+  );
+}
+
+/** 이 단계까지의 예상 점수. 아직 답하지 않은 항목의 최저점(가족 5점·통장 1점)은 더하지 않는다 (#252) */
+export function getScoreSoFar(
+  step: number,
+  score: Pick<ScoreResult, 'homelessScore' | 'dependentsScore' | 'subscriptionScore'>,
+  input: EligibilityInput,
+  answered: ReadonlySet<ExplicitField>,
+  now: Date = new Date(),
+): number {
+  let total = score.homelessScore;
+  if (step >= 3 && answered.has('dependentsCount')) total += score.dependentsScore;
+  if (step >= 4 && canShowSubscriptionScore(input, answered, now)) total += score.subscriptionScore;
+  return total;
 }

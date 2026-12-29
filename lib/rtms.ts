@@ -1,5 +1,6 @@
 // 국토교통부 아파트 매매 실거래가 API 호출 (서버 전용)
 import { unstable_cache } from 'next/cache';
+import { firstBodyLine, toServiceKeyParam } from '@/lib/rtmsError';
 import { MARKET_MONTHS, parseTradesXml, recentMonths, tag, type AptTrade } from '@/lib/marketPrice';
 
 const RTMS_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
@@ -13,15 +14,28 @@ export function getRtmsKey(): string | undefined {
 
 async function fetchMonth(lawdCd: string, ym: string, key: string): Promise<AptTrade[]> {
   const all: AptTrade[] = [];
+  // 상태 코드만으로는 키 문제인지 요청 차단인지 알 수 없어 본문 첫 줄을 서버 로그에 남긴다 (#252)
+  const logFailure = (status: number, body: string) =>
+    console.error(`[rtms] ${lawdCd} ${ym} HTTP ${status}: ${firstBodyLine(body, key)}`);
   for (let page = 1; page <= MAX_PAGES; page++) {
-    // 공공데이터포털 인코딩 키는 URL에 그대로 넣는다 (이중 인코딩 방지)
-    const url = `${RTMS_URL}?serviceKey=${key}&LAWD_CD=${lawdCd}&DEAL_YMD=${ym}&numOfRows=${PAGE_SIZE}&pageNo=${page}`;
-    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`rtms ${res.status}`);
+    const url = `${RTMS_URL}?serviceKey=${toServiceKeyParam(key)}&LAWD_CD=${lawdCd}&DEAL_YMD=${ym}&numOfRows=${PAGE_SIZE}&pageNo=${page}`;
+    const res = await fetch(url, {
+      cache: 'no-store',
+      // 기본 User-Agent('node')는 게이트웨이에서 막힐 수 있어 청약홈 조회처럼 브라우저 형식으로 보낸다
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/xml, text/xml, */*' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
     const xml = await res.text();
+    if (!res.ok) {
+      logFailure(res.status, xml);
+      throw new Error(`rtms ${res.status}`);
+    }
     // 키 미등록·쿼터 초과는 HTTP 200 + <OpenAPI_ServiceResponse>로 오므로 resultCode 000만 정상으로 본다
     const code = tag(xml, 'resultCode');
-    if (code !== '000') throw new Error(`rtms ${code || tag(xml, 'returnReasonCode') || 'unknown'} ${tag(xml, 'resultMsg') || tag(xml, 'returnAuthMsg')}`);
+    if (code !== '000') {
+      logFailure(res.status, xml);
+      throw new Error(`rtms ${code || tag(xml, 'returnReasonCode') || 'unknown'} ${tag(xml, 'resultMsg') || tag(xml, 'returnAuthMsg')}`);
+    }
     const { trades, totalCount } = parseTradesXml(xml);
     all.push(...trades);
     if (page * PAGE_SIZE >= totalCount) break;

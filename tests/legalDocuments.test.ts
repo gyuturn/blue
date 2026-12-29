@@ -21,3 +21,14 @@ for (const [type, doc] of Object.entries(DEFAULT_DOCUMENTS)) {
 test('처리방침에 수집 거부 버튼 자리가 한 번 있다', () => {
   assert.equal(DEFAULT_DOCUMENTS.privacy.content.split('\n').filter((l) => l === '[[analytics-opt-out]]').length, 1);
 });
+
+test('문의처와 서버 위치가 정해진 값으로 적혀 있다 (#252)', () => {
+  const { terms, privacy } = DEFAULT_DOCUMENTS;
+  for (const doc of [terms, privacy]) {
+    assert.ok(doc.content.includes('- 이메일: '));
+    assert.ok(!doc.content.includes('정해지는 대로'));
+  }
+  assert.ok(privacy.content.includes('개인정보 보호책임자: 청약 메이트 운영자'));
+  assert.ok(privacy.content.includes('싱가포르 소재 서버'));
+  assert.ok(privacy.content.includes('### Supabase, Inc. (싱가포르 리전)'));
+});

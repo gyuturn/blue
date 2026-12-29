@@ -14,8 +14,17 @@ import {
   getSubscriptionMonths,
   startDateFromMonths,
 } from '@/lib/calculator';
-import { EXPLICIT_FIELDS, getFirstIncompleteStep, getMissingField, type ExplicitField } from '@/lib/calculatorSteps';
-import { resultUrl } from '@/lib/scoreStorage';
+import {
+  EXPLICIT_FIELDS,
+  canShowSubscriptionScore,
+  getFirstIncompleteStep,
+  getMissingField,
+  getScoreSoFar,
+  kstMonth,
+  type ExplicitField,
+} from '@/lib/calculatorSteps';
+import { answeredFromSnapshot } from '@/lib/calculatorPrefill';
+import { isEligibilityInput, refreshInput, resultUrl } from '@/lib/scoreStorage';
 import { getFirstPriorityPaymentHint } from '@/lib/subscriptionRules';
 import type { EligibilityInput } from '@/types';
 import { CALCULATOR_STEP_IDS, track } from '@/lib/analytics';
@@ -62,6 +71,22 @@ const defaultInput: EligibilityInput = {
   hasRecentChild: false,
 };
 
+// 지난 입력값 — 이 탭에서 방금 계산한 값 먼저, 없으면 계정의 최근 기록 (#252)
+async function loadSavedInput(): Promise<EligibilityInput | null> {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('scoreData') ?? 'null');
+    if (isEligibilityInput(stored?.input)) return refreshInput(stored.input);
+  } catch {}
+  try {
+    const res = await fetch('/api/scores/latest');
+    if (res.status !== 200) return null;
+    const latest = await res.json();
+    return isEligibilityInput(latest?.inputSnapshot) ? refreshInput(latest.inputSnapshot) : null;
+  } catch {
+    return null; // 못 불러오면 빈 계산기로 시작한다
+  }
+}
+
 type OnChange = <K extends keyof EligibilityInput>(key: K, value: EligibilityInput[K]) => void;
 
 export default function CalculatorPage() {
@@ -88,6 +113,36 @@ export default function CalculatorPage() {
     track('calculator_started');
   }, []);
 
+  // 지난 답을 불러와 채운다. 불러오는 사이 답을 시작했으면 덮어쓰지 않는다 (#252)
+  const touchedRef = useRef(false);
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    loadSavedInput().then((saved) => {
+      if (cancelled || touchedRef.current || !saved) return;
+      setInput(saved);
+      setAnswered(answeredFromSnapshot(saved));
+      setAttemptedStep(null);
+      setPrefilled(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleStartOver = () => {
+    touchedRef.current = true;
+    setInput(defaultInput);
+    setAnswered(new Set());
+    setAttemptedStep(null);
+    setPrefilled(false);
+    setGoingBack(false);
+    setStep(1);
+    window.scrollTo({ top: 0 });
+    // 누른 버튼이 사라지므로 초점을 질문으로 옮긴다
+    document.getElementById('question-title')?.focus({ preventScroll: true });
+  };
+
   // 단계가 바뀌면 새 질문으로 초점을 옮겨 스크린리더가 질문을 읽게 한다 (첫 진입은 제외)
   const stepChangedRef = useRef(false);
   useEffect(() => {
@@ -99,6 +154,7 @@ export default function CalculatorPage() {
   }, [step]);
 
   const updateInput: OnChange = (key, value) => {
+    touchedRef.current = true;
     const explicit = EXPLICIT_FIELDS.find((f) => f === key);
     if (explicit) {
       setAnswered((prev) => {
@@ -165,12 +221,7 @@ export default function CalculatorPage() {
   };
 
   // 점수에 들어가는 항목만 단계별로 더해 "지금까지"를 보여준다
-  const scoreSoFar =
-    step <= 2
-      ? score.homelessScore
-      : step === 3
-        ? score.homelessScore + score.dependentsScore
-        : score.totalScore;
+  const scoreSoFar = getScoreSoFar(step, score, input, answered);
 
   return (
     <main className="min-h-screen bg-white">
@@ -195,6 +246,20 @@ export default function CalculatorPage() {
           className="animate-fade-slide-in pb-6"
           style={{ '--slide-from': goingBack ? '-20px' : '20px' } as CSSProperties}
         >
+          {step === 1 && prefilled && (
+            <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-blue-50 px-4 py-3">
+              <p role="status" className="text-sm leading-relaxed text-blue-800">
+                지난번에 입력한 답을 불러왔어요. 바뀐 것만 고치면 돼요.
+              </p>
+              <button
+                type="button"
+                onClick={handleStartOver}
+                className="pressable flex-shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-blue-700"
+              >
+                새로 입력
+              </button>
+            </div>
+          )}
           {step === 1 && (
             <HomeStep
               answered={answered.has('isHomeless')}
@@ -232,7 +297,7 @@ export default function CalculatorPage() {
               subscriptionPaymentCount={input.subscriptionPaymentCount}
               subscriptionBalance={input.subscriptionBalance}
               monthlyPayment={input.monthlyPayment ?? 0}
-              subscriptionScore={score.subscriptionScore}
+              subscriptionScore={canShowSubscriptionScore(input, answered) ? score.subscriptionScore : null}
               region={input.region}
               birthDate={input.birthDate}
               isMarried={input.isMarried}
@@ -264,6 +329,8 @@ export default function CalculatorPage() {
                 지금까지 예상 <span className="font-bold text-blue-700 tabular-nums">{scoreSoFar}점</span>
                 <span> / 84점</span>
               </>
+            ) : step === 5 ? (
+              '점수에는 안 들어가요 · 1순위 예치금·특별공급 확인용'
             ) : (
               '이 질문은 점수와 상관없어요 · 특별공급 확인용'
             )}
@@ -524,7 +591,7 @@ function MarriageStep({
   marriageDate: string;
   onChange: OnChange;
 }) {
-  const today = new Date().toISOString().slice(0, 7);
+  const thisMonth = kstMonth();
 
   return (
     <div>
@@ -551,7 +618,7 @@ function MarriageStep({
             id="marriageDate"
             type="month"
             placeholder="예: 2022-05"
-            max={today}
+            max={thisMonth}
             value={marriageDate}
             onChange={(e) => onChange('marriageDate', e.target.value)}
             className={inputClass}
@@ -666,7 +733,7 @@ function AccountStep({
   subscriptionPaymentCount: number;
   subscriptionBalance: number;
   monthlyPayment: number;
-  subscriptionScore: number;
+  subscriptionScore: number | null; // null: 가입기간을 아직 입력하지 않음
   region: string;
   birthDate: string;
   isMarried: boolean;
@@ -788,12 +855,15 @@ function AccountStep({
         />
       </div>
       <Note>
-        {elapsedMonths !== null
-          ? `가입 ${formatMonthsAsPeriod(elapsedMonths)}`
-          : '가입기간을 입력하면 점수를 계산해 드려요'} →{' '}
-        <strong>{subscriptionScore}점</strong>
-        <span className="text-blue-600"> / 17점</span>
-        {spouseBonus > 0 && <span className="text-blue-600"> (배우자 통장 +{spouseBonus}점 포함)</span>}
+        {elapsedMonths !== null && subscriptionScore !== null ? (
+          <>
+            가입 {formatMonthsAsPeriod(elapsedMonths)} → <strong>{subscriptionScore}점</strong>
+            <span className="text-blue-600"> / 17점</span>
+            {spouseBonus > 0 && <span className="text-blue-600"> (배우자 통장 +{spouseBonus}점 포함)</span>}
+          </>
+        ) : (
+          '가입기간을 입력하면 점수를 계산해 드려요'
+        )}
       </Note>
       {recognized?.capped && (
         <p className="mt-2 text-xs text-gray-500">

@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BASE_URL: ${{ vars.HEALTHCHECK_BASE_URL || 'https://blue-snowy.vercel.app' }}
+      BASE_URL: ${{ vars.HEALTHCHECK_BASE_URL || 'https://cheongyak.kro.kr' }}
       GH_TOKEN: ${{ github.token }}
       LABEL: uptime-alert
     steps:
@@ -38,7 +38,7 @@ jobs:
             local url="$1" expect="$2" code=""
             for i in 1 2 3; do
               rm -f body.txt  # 접속 실패 시 이전 응답 본문이 남지 않도록
-              code=$(curl -s -o body.txt -w '%{http_code}' --max-time 20 -H 'Cache-Control: no-cache' "$url" || true)
+              code=$(curl -sL -o body.txt -w '%{http_code}' --max-time 20 -H 'Cache-Control: no-cache' "$url" || true)
               if [ "$code" = "200" ] && { [ -z "$expect" ] || grep -q "$expect" body.txt; }; then
                 echo "OK  $url"
                 return 0

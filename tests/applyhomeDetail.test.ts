@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseApplyhomeDetailHtml } from '../lib/applyhomeDetail.ts';
 
 // 청약홈 상세 페이지 구조를 본뜬 fixture.
@@ -137,4 +138,33 @@ test('민영 공고 일정(특별공급/1순위 해당·기타지역/2순위)도
 test('접수 일정이 아예 없으면 빈 배열 (화면에서 청약홈 확인 안내로 대체)', () => {
   const html = page('<table><tbody><tr><th>모집공고일</th><td>2026-12-11</td></tr></tbody></table>');
   assert.deepEqual(parseApplyhomeDetailHtml(html).schedule, []);
+});
+
+// 청약홈에서 받은 실제 상세 화면(디에이치 반포124, 2026-12-29)에서 스크립트·주석·빈 줄만 지운 것 (#252)
+const realHtml = readFileSync(new URL('./fixtures/applyhome-2026000608.html', import.meta.url), 'utf8');
+
+test('#252 실제 청약홈 HTML에서 기본 정보와 일정을 모두 읽는다', () => {
+  const { units, schedule, ...info } = parseApplyhomeDetailHtml(realHtml);
+  assert.deepEqual(info, {
+    location: '서울특별시 서초구 반포동 810번지 일대',
+    totalSupply: '1801세대',
+    operator: '반포주공1단지주택재건축정비사업조합',
+    constructor: '현대건설(주)',
+    moveInDate: '2027.12',
+    announcementDate: '2026-12-24',
+    winnerDate: '2027-01-13',
+    contractPeriod: '2027-01-30 ~ 2027-02-13',
+  });
+  assert.deepEqual(schedule.map((s) => [s.type, s.localDate, s.otherDate]), [
+    ['특별공급', '2027-01-04', '2027-01-04'],
+    ['1순위', '2027-01-05', '2027-01-06'],
+    ['2순위', '2027-01-07', '2027-01-07'],
+  ]);
+  assert.equal(units.length, 13);
+  assert.deepEqual(units[0], { type: '059.9800A', supplyArea: '81.4100', totalCount: '125', price: '244,760' });
+});
+
+test('#252 라벨이 없으면 빈 값이고 옆 머리글을 값으로 읽지 않는다', () => {
+  const d = parseApplyhomeDetailHtml('<table><tr><th>시행사</th><th>시공사</th></tr></table><ul><li>안내</li></ul>');
+  assert.deepEqual([d.location, d.operator, d.constructor, d.moveInDate, d.winnerDate], ['', '', '', '', '']);
 });
