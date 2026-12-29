@@ -13,6 +13,17 @@ const nextConfig: NextConfig = {
       { source: "/ingest/:path*", destination: `${posthogHosts.api}/:path*` },
     ];
   },
+  // 옛 도메인은 새 도메인으로 보낸다 (#252). 옛 도메인으로 만든 앱이 도메인 확인에 쓰는 assetlinks.json만 그대로 둔다
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!\\.well-known/assetlinks\\.json$).*)",
+        has: [{ type: "host", value: "blue-snowy\\.vercel\\.app" }],
+        destination: "https://cheongyak.kro.kr/:path",
+        permanent: true, // 308
+      },
+    ];
+  },
   // PostHog API는 끝 슬래시가 붙은 경로를 쓰므로 리다이렉트하지 않는다
   skipTrailingSlashRedirect: true,
 };

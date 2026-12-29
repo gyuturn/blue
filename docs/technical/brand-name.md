@@ -25,7 +25,7 @@
 
 ## 도메인 (#155)
 
-서비스 주소는 **https://cheongyak.kro.kr** 이다. 예전 주소 `blue-snowy.vercel.app`은 Vercel 기본 도메인으로 남아 있고, 새 주소로 308 리다이렉트하는 것은 Vercel 도메인 설정에서 한다(코드에는 넣지 않는다).
+서비스 주소는 **https://cheongyak.kro.kr** 이다. 예전 주소 `blue-snowy.vercel.app`은 Vercel 기본 도메인으로 남아 있고, 새 주소로 308 리다이렉트한다. 옛 앱이 도메인 확인에 쓰는 `/.well-known/assetlinks.json`만 빼야 해서 Vercel 도메인 설정이 아니라 `next.config.ts`에서 한다 (#252).
 
 | 위치 | 파일 |
 |---|---|
