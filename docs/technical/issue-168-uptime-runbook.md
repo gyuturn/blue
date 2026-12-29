@@ -21,7 +21,7 @@ UptimeRobot 대신 이 방식을 고른 이유: UptimeRobot 무료 플랜은 비
 
 | 이름 | 종류 | 필수 | 설명 |
 |---|---|---|---|
-| `HEALTHCHECK_BASE_URL` | GitHub 저장소 Variable | 선택 | 확인할 운영 주소. 없으면 `https://blue-snowy.vercel.app`. 도메인을 바꾸면 여기만 갱신 |
+| `HEALTHCHECK_BASE_URL` | GitHub 저장소 Variable | 선택 | 확인할 운영 주소. 없으면 `https://cheongyak.kro.kr`. 도메인을 바꾸면 여기만 갱신 |
 
 알림을 받으려면 저장소를 Watch(최소 "Issues")하고, GitHub 앱 알림을 켜 둔다.
 

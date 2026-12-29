@@ -149,6 +149,8 @@ jobs:
           # sensitive — 서버 전용. 빌드에는 실제 값이 없고 배포된 서버에서만 읽힌다
           sync_env "KAKAO_CLIENT_SECRET" "${{ secrets.KAKAO_CLIENT_SECRET }}" sensitive
           sync_env "PUBLIC_DATA_API_KEY" "${{ secrets.PUBLIC_DATA_API_KEY }}" sensitive
+          # 국토부 실거래가 (#252) — 미등록이면 skip, 앱은 PUBLIC_DATA_API_KEY를 쓴다
+          sync_env "RTMS_API_KEY" "${{ secrets.RTMS_API_KEY }}" sensitive
           sync_env "DATABASE_URL" "${{ secrets.DATABASE_URL }}" sensitive
           # 세션 쿠키 서명 키 (#176) — 미등록이면 skip, 앱은 KAKAO_CLIENT_SECRET 파생 키로 대체 서명
           sync_env "SESSION_SECRET" "${{ secrets.SESSION_SECRET }}" sensitive

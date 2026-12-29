@@ -1,13 +1,6 @@
 // 청약홈 공고 상세 페이지 스크래핑 (서버 전용)
 import type { AnnouncementDetail } from '@/types';
 
-function extractThTd(html: string, thText: string): string {
-  const re = new RegExp(`<th[^>]*>\\s*${thText}\\s*</th>\\s*<td[^>]*>([\\s\\S]*?)</td>`, 'i');
-  const m = html.match(re);
-  if (!m) return '';
-  return m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
 // 분양가 단위는 만원. 5천만원(5,000) ~ 500억(5,000,000) 범위만 유효한 분양가로 본다.
 // 공고번호(예: 2026000453) 같은 긴 숫자가 분양가 칸으로 잘못 잡혀 "202600억"으로 표시되던 문제 방지.
 const MIN_PRICE = 5_000;
@@ -29,7 +22,7 @@ function cleanPrice(raw: string): string {
 const PRICE_HEADER_RE = /분양최고가|공급금액|분양가/;
 
 function cleanCell(raw: string): string {
-  return raw.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  return raw.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
 function spanAttr(attrs: string, name: 'rowspan' | 'colspan'): number {
@@ -188,16 +181,56 @@ function extractSchedule(html: string): ScheduleRow[] {
   return [];
 }
 
+const normalizeLabel = (text: string) => text.replace(/\s/g, '');
+
+// 라벨 바로 옆 칸의 값. 청약홈은 라벨 칸을 <th>로도 <td>로도 쓴다 (#252)
+function valueBeside(html: string, ...labels: string[]): string {
+  for (const row of html.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = [...row.matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)];
+    for (let i = 0; i + 1 < cells.length; i++) {
+      // 다음 칸이 <th>면 값이 아니라 머리글이 나란히 놓인 행이다
+      if (labels.includes(normalizeLabel(cleanCell(cells[i][2]))) && cells[i + 1][1].toLowerCase() === 'd') {
+        return cleanCell(cells[i + 1][2]);
+      }
+    }
+  }
+  return '';
+}
+
+// 머리글 행(<th>시행사</th><th>시공사</th>) 바로 아래 행에서 같은 열의 값 (#252)
+function valueBelow(html: string, label: string): string {
+  for (const table of html.match(/<table[\s\S]*?<\/table>/gi) ?? []) {
+    const rows = extractRowsFromTable(table);
+    for (let i = 0; i + 1 < rows.length; i++) {
+      const col = rows[i].findIndex((c) => normalizeLabel(c) === label);
+      if (col >= 0 && rows[i + 1][col]) return rows[i + 1][col];
+    }
+  }
+  return '';
+}
+
+// "<li>* 입주예정월 : 2029.05</li>" 형태의 안내 목록에서 값을 찾는다 (#252)
+function valueInList(html: string, label: string): string {
+  for (const m of html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) {
+    const [head, ...rest] = cleanCell(m[1]).split(/[:：]/);
+    if (rest.length > 0 && normalizeLabel(head).replace(/^[*※·-]+/, '') === label) return rest.join(':').trim();
+  }
+  return '';
+}
+
+// 날짜 뒤 괄호 꼬리 제거: "2026-12-24 (문화일보)", "2027-01-13 ( https://단지홈페이지 )"
+const stripTrailingNote = (value: string) => value.replace(/\s*\([^()]*\)\s*$/, '');
+
 // 청약홈 상세 HTML → AnnouncementDetail (네트워크 없이 테스트 가능하도록 분리)
 export function parseApplyhomeDetailHtml(html: string): AnnouncementDetail {
-  const location = extractThTd(html, '공급위치');
-  const totalSupply = extractThTd(html, '공급규모');
-  const operator = extractThTd(html, '시행사');
-  const constructor = extractThTd(html, '시공사');
-  const moveInDate = extractThTd(html, '입주예정월');
-  const announcementDate = extractThTd(html, '모집공고일');
-  const winnerDate = extractThTd(html, '당첨자발표');
-  const contractPeriod = extractThTd(html, '계약일');
+  const location = valueBeside(html, '공급위치');
+  const totalSupply = valueBeside(html, '공급규모');
+  const operator = valueBeside(html, '시행사') || valueBelow(html, '시행사');
+  const constructor = valueBeside(html, '시공사') || valueBelow(html, '시공사');
+  const moveInDate = valueInList(html, '입주예정월') || valueBeside(html, '입주예정월');
+  const announcementDate = stripTrailingNote(valueBeside(html, '모집공고일'));
+  const winnerDate = stripTrailingNote(valueBeside(html, '당첨자발표일', '당첨자발표'));
+  const contractPeriod = valueBeside(html, '계약일');
 
   const schedule = extractSchedule(html);
 
