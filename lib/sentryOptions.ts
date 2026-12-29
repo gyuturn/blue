@@ -1,4 +1,4 @@
-import { scrubBreadcrumb, scrubEvent } from './sentryScrub';
+import { scrubBreadcrumb, scrubEvent } from './sentryScrub.ts';
 
 /**
  * 서버·edge·클라이언트 공통 Sentry 옵션 (#166).
@@ -17,4 +17,14 @@ export const sentryBaseOptions = {
   beforeSend: scrubEvent,
   beforeSendTransaction: scrubEvent,
   beforeBreadcrumb: scrubBreadcrumb,
+};
+
+/**
+ * 서버·edge 전용 옵션 (#255).
+ * 기본값이면 모든 외부 fetch에 sentry-trace·baggage 헤더가 붙고, apis.data.go.kr이 baggage 헤더를 HTTP 400으로 차단한다.
+ * 브라우저는 기본값이 같은 도메인 요청으로 한정되므로 공통 옵션에는 넣지 않는다.
+ */
+export const sentryServerOptions = {
+  ...sentryBaseOptions,
+  tracePropagationTargets: [],
 };
